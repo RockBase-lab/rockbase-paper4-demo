@@ -27,3 +27,12 @@ component in `managed_components/espressif__esp_codec_dev/LICENSE`.
 The lighthouse, snowy-path and mountain images in `main/assets` were created
 for the Zectrix hardware demonstration and are distributed with this project
 under the project MIT License by Zectrix Lab.
+
+## Product and brand references
+
+RockBase-iot, NM-EPD-420-BW and links to the RockBase-iot repository are used
+only to identify the target hardware and its public reference material. They
+do not transfer copyright between Zectrix Lab and RockBase-IoT, grant trademark
+rights, or imply that either party endorses the other. RockBase-IoT's copyright
+in its modifications and contributions is recorded alongside the original
+Zectrix Lab copyright notice in the project MIT License.

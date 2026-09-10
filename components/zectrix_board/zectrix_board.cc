@@ -11,9 +11,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/task.h"
-#include "rtc_pcf8563.h"
 #include "zectrix_board_config.h"
-#include "zectrix_nfc.h"
 
 namespace {
 
@@ -22,15 +20,14 @@ constexpr TickType_t kButtonPoll = pdMS_TO_TICKS(20);
 constexpr TickType_t kButtonDebounce = pdMS_TO_TICKS(40);
 constexpr TickType_t kOkLongPress = pdMS_TO_TICKS(1500);
 constexpr TickType_t kDownLongPress = pdMS_TO_TICKS(3000);
-constexpr adc_channel_t kBatteryAdcChannel = ADC_CHANNEL_3;
+constexpr adc_channel_t kBatteryAdcChannel = ADC_CHANNEL_2;
 
 struct ButtonDefinition {
     gpio_num_t gpio;
     ZectrixButton button;
 };
 
-constexpr std::array<ButtonDefinition, 3> kButtons = {{
-    {ZECTRIX_BUTTON_UP, ZectrixButton::kUp},
+constexpr std::array<ButtonDefinition, 2> kButtons = {{
     {ZECTRIX_BUTTON_DOWN, ZectrixButton::kDown},
     {ZECTRIX_BUTTON_OK, ZectrixButton::kOk},
 }};
@@ -66,8 +63,6 @@ ZectrixBoard::~ZectrixBoard() {
         button_task_ = nullptr;
     }
     audio_.reset();
-    nfc_.reset();
-    rtc_.reset();
     if (i2c_bus_ != nullptr) {
         i2c_del_master_bus(i2c_bus_);
         i2c_bus_ = nullptr;
@@ -87,13 +82,9 @@ ZectrixBoard::~ZectrixBoard() {
 }
 
 esp_err_t ZectrixBoard::InitPowerAndGpio() {
-    gpio_hold_dis(ZECTRIX_VBAT_LATCH);
-    gpio_set_level(ZECTRIX_VBAT_LATCH, 1);
-
     gpio_config_t outputs = {};
-    outputs.pin_bit_mask = (1ULL << ZECTRIX_VBAT_LATCH) |
-                           (1ULL << ZECTRIX_AUDIO_POWER) |
-                           (1ULL << ZECTRIX_POWER_LED);
+    outputs.pin_bit_mask = (1ULL << ZECTRIX_AUDIO_POWER) |
+                           (1ULL << ZECTRIX_ADC_POWER);
     outputs.mode = GPIO_MODE_OUTPUT;
     outputs.pull_up_en = GPIO_PULLUP_DISABLE;
     outputs.pull_down_en = GPIO_PULLDOWN_DISABLE;
@@ -103,15 +94,14 @@ esp_err_t ZectrixBoard::InitPowerAndGpio() {
         return err;
     }
 
-    gpio_set_level(ZECTRIX_VBAT_LATCH, 1);
-    gpio_hold_en(ZECTRIX_VBAT_LATCH);
     SetAudioPower(true);
-    SetPowerLed(false);
+    gpio_set_level(ZECTRIX_ADC_POWER, 0);
 
     gpio_config_t inputs = {};
-    inputs.pin_bit_mask = (1ULL << ZECTRIX_BUTTON_UP) |
-                          (1ULL << ZECTRIX_BUTTON_DOWN) |
-                          (1ULL << ZECTRIX_BUTTON_OK);
+    inputs.pin_bit_mask = 1ULL << ZECTRIX_BUTTON_OK;
+    if (ZECTRIX_BUTTON_DOWN != GPIO_NUM_NC) {
+        inputs.pin_bit_mask |= 1ULL << ZECTRIX_BUTTON_DOWN;
+    }
     inputs.mode = GPIO_MODE_INPUT;
     inputs.pull_up_en = GPIO_PULLUP_ENABLE;
     inputs.pull_down_en = GPIO_PULLDOWN_DISABLE;
@@ -188,23 +178,7 @@ esp_err_t ZectrixBoard::Init() {
         return err;
     }
 
-    rtc_ = std::make_unique<RtcPcf8563>(i2c_bus_, ZECTRIX_RTC_ADDR);
-    if (!rtc_->Init(ZECTRIX_RTC_INT) ||
-        i2c_master_probe(i2c_bus_, ZECTRIX_RTC_ADDR, 200) != ESP_OK) {
-        ESP_LOGW(kTag, "RTC is unavailable");
-        rtc_.reset();
-    }
-
-    nfc_ = std::make_unique<ZectrixNfc>(
-        i2c_bus_, ZECTRIX_NFC_ADDR, ZECTRIX_NFC_POWER,
-        ZECTRIX_NFC_FD, ZECTRIX_NFC_FD_ACTIVE_LEVEL);
-    if (!nfc_->Init()) {
-        ESP_LOGW(kTag, "NFC is unavailable");
-        nfc_.reset();
-    }
-
-    ESP_LOGI(kTag, "board initialized rtc=%d nfc=%d",
-             rtc_ != nullptr, nfc_ != nullptr);
+    ESP_LOGI(kTag, "NM-EPD-420-BW board initialized");
     return ESP_OK;
 }
 
@@ -314,15 +288,26 @@ bool ZectrixBoard::ReadBattery(uint16_t* voltage_mv, uint8_t* percent) {
         return false;
     }
 
+    gpio_set_level(ZECTRIX_ADC_POWER, 1);
+    vTaskDelay(pdMS_TO_TICKS(5));
+
+    bool ok = true;
     int voltage_sum = 0;
     for (int i = 0; i < 10; ++i) {
         int raw = 0;
         int pin_mv = 0;
         if (adc_oneshot_read(adc_handle_, kBatteryAdcChannel, &raw) != ESP_OK ||
             adc_cali_raw_to_voltage(adc_cali_, raw, &pin_mv) != ESP_OK) {
-            return false;
+            ok = false;
+            break;
         }
         voltage_sum += pin_mv * 2;
+    }
+
+    gpio_set_level(ZECTRIX_ADC_POWER, 0);
+
+    if (!ok) {
+        return false;
     }
 
     const int average_mv = voltage_sum / 10;
@@ -344,9 +329,7 @@ ZectrixPowerSnapshot ZectrixBoard::ReadPowerSnapshot() {
 }
 
 void ZectrixBoard::SetPowerLed(bool on) {
-    gpio_hold_dis(ZECTRIX_POWER_LED);
-    gpio_set_level(ZECTRIX_POWER_LED, on ? 0 : 1);
-    gpio_hold_en(ZECTRIX_POWER_LED);
+    (void)on;
 }
 
 void ZectrixBoard::SetAudioPower(bool on) {
@@ -356,7 +339,4 @@ void ZectrixBoard::SetAudioPower(bool on) {
 }
 
 void ZectrixBoard::CutBatteryPower() {
-    gpio_hold_dis(ZECTRIX_VBAT_LATCH);
-    gpio_set_level(ZECTRIX_VBAT_LATCH, 0);
-    gpio_hold_en(ZECTRIX_VBAT_LATCH);
 }

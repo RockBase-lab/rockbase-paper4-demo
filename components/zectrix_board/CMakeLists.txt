@@ -4,8 +4,6 @@ idf_component_register(
         "charge_status.cc"
         "i2c_bus_lock.cc"
         "i2c_device.cc"
-        "rtc_pcf8563.cc"
-        "zectrix_nfc.cc"
         "audio_codec.cc"
         "es8311_audio_codec.cc"
     INCLUDE_DIRS "." "include"

@@ -16,7 +16,6 @@ extern "C" {
 #define ZECTRIX_EPD_PANEL_WIDTH 400
 #define ZECTRIX_EPD_PANEL_HEIGHT 300
 #define ZECTRIX_EPD_1BPP_FRAME_BYTES 15000
-#define ZECTRIX_EPD_4BPP_FRAME_BYTES 60000
 
 /** Opaque driver instance. All public operations are synchronous. */
 typedef struct zectrix_epd_t* zectrix_epd_handle_t;
@@ -42,7 +41,7 @@ typedef struct {
     bool initialize_spi_bus;
 } zectrix_epd_config_t;
 
-/** Fill config with the pinout used by zectrix-s3-epaper-4.2. */
+/** Fill config with the pinout used by the RockBase-iot NM-EPD-420-BW board. */
 void zectrix_epd_get_default_config(zectrix_epd_config_t* config);
 
 /** Allocate the driver and configure GPIO/SPI. The panel power stays off. */
@@ -52,10 +51,10 @@ esp_err_t zectrix_epd_new(const zectrix_epd_config_t* config,
 /** Release the driver. Powers the panel off first when necessary. */
 esp_err_t zectrix_epd_del(zectrix_epd_handle_t handle);
 
-/** Enable the external rail, reset SSD2683 and select its OTP waveform. */
+/** Reset the SSD1683 controller and reload its default configuration. */
 esp_err_t zectrix_epd_power_on(zectrix_epd_handle_t handle);
 
-/** Power down SSD2683 and disable the external panel rail. */
+/** Power down the SSD1683 analog/booster stage (and the external rail, if any). */
 esp_err_t zectrix_epd_power_off(zectrix_epd_handle_t handle);
 
 /** True after power_on and before power_off. */
@@ -76,23 +75,15 @@ esp_err_t zectrix_epd_refresh_full_1bpp(zectrix_epd_handle_t handle,
  *
  * pixels contains a tightly packed rect.width x rect.height bitmap using the
  * same MSB-first, 1=white convention as full refresh. Each source row starts
- * at the next byte. A successful full 1bpp refresh must precede partial use.
+ * at the next byte. rect.x and rect.width must be multiples of 8: the SSD1683
+ * addresses its RAM in byte (8 pixel) columns. A successful full 1bpp refresh
+ * must precede partial use so the controller's internal previous-image RAM
+ * holds a valid baseline.
  */
 esp_err_t zectrix_epd_refresh_partial_1bpp(zectrix_epd_handle_t handle,
                                            const zectrix_epd_rect_t* rect,
                                            const uint8_t* pixels,
                                            size_t pixels_size);
-
-/**
- * Full-screen 16-gray refresh using the calibrated SSD2683 waveform sequence.
- *
- * Format: 400x300, row-major, two pixels per byte, left pixel in the high
- * nibble, 0=black and 15=white. Partial refresh is intentionally unsupported
- * after this call until another full 1bpp refresh establishes a B/W base.
- */
-esp_err_t zectrix_epd_refresh_full_4bpp(zectrix_epd_handle_t handle,
-                                        const uint8_t* framebuffer,
-                                        size_t framebuffer_size);
 
 #ifdef __cplusplus
 }

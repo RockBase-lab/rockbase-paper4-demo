@@ -8,13 +8,15 @@ void ChargeStatus::Init(gpio_num_t detect_gpio, gpio_num_t full_gpio, int64_t no
     detect_gpio_ = detect_gpio;
     full_gpio_ = full_gpio;
 
-    gpio_config_t cfg = {};
-    cfg.intr_type = GPIO_INTR_DISABLE;
-    cfg.mode = GPIO_MODE_INPUT;
-    cfg.pin_bit_mask = (1ULL << detect_gpio_) | (1ULL << full_gpio_);
-    cfg.pull_up_en = GPIO_PULLUP_DISABLE;
-    cfg.pull_down_en = GPIO_PULLDOWN_DISABLE;
-    ESP_ERROR_CHECK_WITHOUT_ABORT(gpio_config(&cfg));
+    if (detect_gpio_ != GPIO_NUM_NC && full_gpio_ != GPIO_NUM_NC) {
+        gpio_config_t cfg = {};
+        cfg.intr_type = GPIO_INTR_DISABLE;
+        cfg.mode = GPIO_MODE_INPUT;
+        cfg.pin_bit_mask = (1ULL << detect_gpio_) | (1ULL << full_gpio_);
+        cfg.pull_up_en = GPIO_PULLUP_DISABLE;
+        cfg.pull_down_en = GPIO_PULLDOWN_DISABLE;
+        ESP_ERROR_CHECK_WITHOUT_ABORT(gpio_config(&cfg));
+    }
 
     UpdateSnapshot(State::kNoPower, false);
     Tick(now_ms);
@@ -25,8 +27,10 @@ void ChargeStatus::OnStateChanged(std::function<void(const Snapshot&)> cb) {
 }
 
 void ChargeStatus::Tick(int64_t now_ms, uint16_t battery_mv, bool battery_valid) {
-    const bool charge_active = gpio_get_level(detect_gpio_) == CHARGE_DETECT_CHARGING_LEVEL;
-    const bool full_active = gpio_get_level(full_gpio_) == 1;
+    const bool charge_active = detect_gpio_ != GPIO_NUM_NC &&
+        gpio_get_level(detect_gpio_) == CHARGE_DETECT_CHARGING_LEVEL;
+    const bool full_active = full_gpio_ != GPIO_NUM_NC &&
+        gpio_get_level(full_gpio_) == 1;
 
     if (battery_valid) {
         last_battery_mv_ = battery_mv;

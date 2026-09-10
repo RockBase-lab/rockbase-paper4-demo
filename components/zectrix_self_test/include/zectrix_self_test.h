@@ -10,11 +10,8 @@ class ZectrixBoard;
 enum class ZectrixTestId : uint8_t {
     kRf = 0,
     kAudio,
-    kRtc,
     kCharge,
-    kLed,
     kButtons,
-    kNfc,
     kCount,
 };
 
@@ -52,11 +49,8 @@ public:
 private:
     ZectrixTestResult RunRf(const UpdateCallback& callback);
     ZectrixTestResult RunAudio(const UpdateCallback& callback);
-    ZectrixTestResult RunRtc(const UpdateCallback& callback);
     ZectrixTestResult RunCharge(const UpdateCallback& callback);
-    ZectrixTestResult RunLed(const UpdateCallback& callback);
     ZectrixTestResult RunButtons(const UpdateCallback& callback);
-    ZectrixTestResult RunNfc(const UpdateCallback& callback);
 
     ZectrixBoard* board_ = nullptr;
 };

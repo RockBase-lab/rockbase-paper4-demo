@@ -37,7 +37,6 @@ public:
         const std::array<ZectrixTestState,
                          static_cast<size_t>(ZectrixTestId::kCount)>& states);
     esp_err_t ShowDeviceInfo(const ZectrixPowerSnapshot& power,
-                             bool rtc_ready, bool nfc_ready,
                              const char* mac, uint32_t flash_mb,
                              uint32_t psram_mb);
     esp_err_t ShowAbout();

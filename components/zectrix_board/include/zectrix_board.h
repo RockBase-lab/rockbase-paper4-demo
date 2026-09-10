@@ -14,8 +14,6 @@
 #include "freertos/queue.h"
 
 class AudioCodec;
-class RtcPcf8563;
-class ZectrixNfc;
 
 enum class ZectrixButton : uint8_t {
     kUp = 0,
@@ -49,8 +47,6 @@ public:
     bool WaitButton(ZectrixButtonEvent* event, TickType_t timeout);
     void DrainButtons();
 
-    RtcPcf8563* rtc() const { return rtc_.get(); }
-    ZectrixNfc* nfc() const { return nfc_.get(); }
     AudioCodec* PrepareAudio();
     i2c_master_bus_handle_t i2c_bus() const { return i2c_bus_; }
 
@@ -81,8 +77,6 @@ private:
     adc_cali_handle_t adc_cali_ = nullptr;
     QueueHandle_t button_queue_ = nullptr;
     TaskHandle_t button_task_ = nullptr;
-    std::unique_ptr<RtcPcf8563> rtc_;
-    std::unique_ptr<ZectrixNfc> nfc_;
     std::unique_ptr<AudioCodec> audio_;
     ChargeStatus charge_status_;
     bool audio_started_ = false;

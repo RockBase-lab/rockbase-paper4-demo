@@ -1,6 +1,6 @@
-# Zectrix EPD component API
+# NM-EPD-420-BW EPD component API
 
-Copy `components/zectrix_epd` into an ESP-IDF 5.4+ project and add
+Copy `components/zectrix_epd` into an ESP-IDF 5.5.4+ project and add
 `zectrix_epd` to the consuming component's `REQUIRES` list. The public API is
 the C header `zectrix_epd.h`, so it can be called from C or C++.
 
@@ -20,8 +20,8 @@ ESP_ERROR_CHECK(zectrix_epd_power_off(epd));
 ESP_ERROR_CHECK(zectrix_epd_del(epd));
 ```
 
-`zectrix_epd_new()` configures GPIO and SPI but leaves the external display
-rail off. All refresh functions are synchronous: they return after the BUSY
+`zectrix_epd_new()` configures GPIO and SPI for the RockBase-iot NM-EPD-420-BW
+board. All refresh functions are synchronous: they return after the BUSY
 handshake completes or the configured timeout expires.
 
 ## Full 1bpp refresh
@@ -50,20 +50,12 @@ partial update. The patch is tightly packed by row. Keep coordinates inside
 the 400 x 300 panel and supply `ceil(width / 8) * height` bytes. Applications
 should occasionally perform a full refresh to control ghosting.
 
-## Full 4bpp refresh
-
-```c
-uint8_t gray[ZECTRIX_EPD_4BPP_FRAME_BYTES];
-memset(gray, 0xFF, sizeof(gray));
-ESP_ERROR_CHECK(zectrix_epd_refresh_full_4bpp(epd, gray, sizeof(gray)));
-```
-
-The image is 400 x 300 with two pixels per byte. The high nibble is the left
-pixel. Values range from `0` black to `15` white. The buffer must be exactly
-60,000 bytes.
-
-For the cleanest transition, perform a white full 1bpp refresh before 4bpp.
-After 4bpp, establish another full 1bpp base before using partial refresh.
+The driver writes the new partial patch to the SSD1683 current-image RAM before
+the refresh, then synchronizes that same patch to both image RAM banks after a
+successful refresh. Each partial transfer must send exactly its patch byte
+count, never the 15,000-byte full-frame size. See
+[EPD troubleshooting and fault record](EPD_TROUBLESHOOTING.md) for the
+controller RAM model, log interpretation and regression checklist.
 
 ## Error handling
 
@@ -71,7 +63,8 @@ The API returns standard `esp_err_t` values. Common errors include
 `ESP_ERR_INVALID_ARG`, `ESP_ERR_INVALID_SIZE`, `ESP_ERR_INVALID_STATE` and
 `ESP_ERR_TIMEOUT`. Avoid `ESP_ERROR_CHECK` in a long-running product UI if a
 recoverable screen error should not reboot the device; log and handle the
-return value instead.
+return value instead. Successful full and partial refreshes log their elapsed
+time through the `zectrix_epd` tag.
 
 ## SPI ownership
 

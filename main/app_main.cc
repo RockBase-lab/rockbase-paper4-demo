@@ -32,10 +32,6 @@ extern const uint8_t kFootprintAnimationStart[]
     asm("_binary_footprint_animation_bin_start");
 extern const uint8_t kFootprintAnimationEnd[]
     asm("_binary_footprint_animation_bin_end");
-extern const uint8_t kMountain4bppStart[]
-    asm("_binary_mountain_400x300_4bpp_bin_start");
-extern const uint8_t kMountain4bppEnd[]
-    asm("_binary_mountain_400x300_4bpp_bin_end");
 }
 
 namespace {
@@ -285,43 +281,15 @@ private:
         return result;
     }
 
-    SceneResult RunMountain() {
-        SceneResult result;
-        const size_t size = static_cast<size_t>(kMountain4bppEnd -
-                                                kMountain4bppStart);
-        if (size != ZECTRIX_EPD_4BPP_FRAME_BYTES) {
-            result.error = ESP_ERR_INVALID_SIZE;
-            return result;
-        }
-        const int64_t start = esp_timer_get_time();
-        // A true white 1bpp full refresh is deliberately performed before
-        // every gray refresh to minimize visible history on this panel.
-        result.error = ui_.ClearDisplay();
-        if (result.error == ESP_OK) {
-            result.error = zectrix_epd_power_on(epd_);
-        }
-        if (result.error == ESP_OK) {
-            result.error = zectrix_epd_refresh_full_4bpp(
-                epd_, kMountain4bppStart, size);
-        }
-        zectrix_epd_power_off(epd_);
-        result.elapsed_ms = (esp_timer_get_time() - start) / 1000;
-        if (result.error == ESP_OK) {
-            result.control = Wait(pdMS_TO_TICKS(5000), true);
-        }
-        return result;
-    }
-
     SceneResult RunScene(size_t scene) {
         ESP_LOGI(kTag, "running display scene %u", static_cast<unsigned>(scene));
         if (scene == 0) return RunLighthouse();
-        if (scene == 1) return RunFootprints();
-        return RunMountain();
+        return RunFootprints();
     }
 
     ControlResult RunAutoShowcase() {
         while (true) {
-            for (size_t scene = 0; scene < 3; ++scene) {
+            for (size_t scene = 0; scene < 2; ++scene) {
                 const SceneResult result = RunScene(scene);
                 if (result.error != ESP_OK) {
                     ESP_LOGE(kTag, "scene failed: %s",
@@ -338,13 +306,13 @@ private:
     ControlResult RunDisplayGallery() {
         static constexpr const char* kItems[] = {
             "FULL REFRESH / 1BPP", "PARTIAL / FOOTPRINTS",
-            "16-GRAY / 4BPP", "RUN ALL SCENES"};
+            "RUN ALL SCENES"};
         static constexpr const char* kTitles[] = {
-            "LIGHTHOUSE", "FOOTPRINTS", "MOUNTAIN LANDSCAPE"};
+            "LIGHTHOUSE", "FOOTPRINTS"};
         static constexpr const char* kModes[] = {
-            "FULL", "PARTIAL", "FULL + PRE-CLEAR"};
+            "FULL", "PARTIAL"};
         static constexpr const char* kFormats[] = {
-            "1BPP B/W", "1BPP B/W", "4BPP / 16 GRAY"};
+            "1BPP B/W", "1BPP B/W"};
         size_t selected = 0;
         while (true) {
             const ControlResult menu = RunMenu(
@@ -354,8 +322,8 @@ private:
             if (menu == ControlResult::kBack) {
                 return ControlResult::kBack;
             }
-            if (selected == 3) {
-                for (size_t scene = 0; scene < 3; ++scene) {
+            if (selected == 2) {
+                for (size_t scene = 0; scene < 2; ++scene) {
                     const SceneResult result = RunScene(scene);
                     if (result.control == ControlResult::kShutdown) return result.control;
                     if (result.control == ControlResult::kBack) break;
@@ -366,8 +334,7 @@ private:
             if (result.control == ControlResult::kShutdown) return result.control;
             ESP_ERROR_CHECK(ui_.ShowSceneInfo(
                 kTitles[selected], kModes[selected], kFormats[selected],
-                selected == 2 ? ZECTRIX_EPD_4BPP_FRAME_BYTES
-                              : ZECTRIX_EPD_1BPP_FRAME_BYTES,
+                ZECTRIX_EPD_1BPP_FRAME_BYTES,
                 result.elapsed_ms, result.error));
             while (true) {
                 ZectrixButtonEvent event;
@@ -449,10 +416,10 @@ private:
             }
             if (event.action != ZectrixButtonAction::kClick) continue;
             if (event.button == ZectrixButton::kUp) {
-                selected = (selected + 6) % 7;
+                selected = (selected + 3) % 4;
                 ESP_ERROR_CHECK(ui_.ShowTestMenu(selected, test_states_, false));
             } else if (event.button == ZectrixButton::kDown) {
-                selected = (selected + 1) % 7;
+                selected = (selected + 1) % 4;
                 ESP_ERROR_CHECK(ui_.ShowTestMenu(selected, test_states_, false));
             } else if (event.button == ZectrixButton::kOk) {
                 const ZectrixTestId id = static_cast<ZectrixTestId>(selected);
@@ -486,8 +453,7 @@ private:
         const uint32_t psram_bytes = static_cast<uint32_t>(
             heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
         ESP_ERROR_CHECK(ui_.ShowDeviceInfo(
-            board_.ReadPowerSnapshot(), board_.rtc() != nullptr,
-            board_.nfc() != nullptr, mac, flash_bytes / (1024 * 1024),
+            board_.ReadPowerSnapshot(), mac, flash_bytes / (1024 * 1024),
             psram_bytes / (1024 * 1024)));
         return Wait(portMAX_DELAY, false);
     }

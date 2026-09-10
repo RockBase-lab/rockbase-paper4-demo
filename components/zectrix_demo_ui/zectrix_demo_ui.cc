@@ -18,13 +18,12 @@ constexpr int kTestContentRight = 384;
 constexpr int kPartialRefreshLimit = 8;
 constexpr int64_t kUpdateThrottleUs = 500000;
 
-constexpr std::array<ZectrixTestId, 7> kTestOrder = {
-    ZectrixTestId::kRf, ZectrixTestId::kAudio, ZectrixTestId::kRtc,
-    ZectrixTestId::kCharge, ZectrixTestId::kLed, ZectrixTestId::kButtons,
-    ZectrixTestId::kNfc};
+constexpr std::array<ZectrixTestId, 4> kTestOrder = {
+    ZectrixTestId::kRf, ZectrixTestId::kAudio, ZectrixTestId::kCharge,
+    ZectrixTestId::kButtons};
 
-constexpr std::array<const char*, 7> kTestShortNames = {
-    "RF", "AUDIO", "RTC", "PWR", "LED", "KEYS", "NFC"};
+constexpr std::array<const char*, 4> kTestShortNames = {
+    "RF", "AUDIO", "PWR", "KEYS"};
 
 void DrawFittedText(ZectrixCanvas& canvas, int x, int y, const char* text,
                     int max_width) {
@@ -70,8 +69,8 @@ esp_err_t ZectrixDemoUi::ShowSplash() {
     canvas_.Line(72, 98, 327, 98);
     canvas_.TextCentered(118, "HARDWARE SHOWCASE", 1);
     canvas_.TextCentered(154, "ESP32-S3 E-PAPER DEV KIT", 1);
-    canvas_.TextCentered(184, "400 x 300  /  16 GRAY", 1);
-    canvas_.TextCentered(236, "ZECTRIX LAB", 1);
+    canvas_.TextCentered(184, "400 x 300  /  BLACK + WHITE", 1);
+    canvas_.TextCentered(236, "ROCKBASE-IOT", 1);
     return RefreshFull();
 }
 
@@ -220,7 +219,7 @@ esp_err_t ZectrixDemoUi::ShowTestSummary(
         failed += state == ZectrixTestState::kFail ? 1 : 0;
     }
     char line[64];
-    std::snprintf(line, sizeof(line), "%d / 7 PASSED", passed);
+    std::snprintf(line, sizeof(line), "%d / 4 PASSED", passed);
     canvas_.TextCentered(52, line, 2);
     std::snprintf(line, sizeof(line), "%d FAILED", failed);
     canvas_.TextCentered(94, line, 1);
@@ -239,26 +238,24 @@ esp_err_t ZectrixDemoUi::ShowTestSummary(
 }
 
 esp_err_t ZectrixDemoUi::ShowDeviceInfo(
-    const ZectrixPowerSnapshot& power, bool rtc_ready, bool nfc_ready,
-    const char* mac, uint32_t flash_mb, uint32_t psram_mb) {
+    const ZectrixPowerSnapshot& power, const char* mac, uint32_t flash_mb,
+    uint32_t psram_mb) {
     DrawFrame("DEVICE INFO", "Hold OK Back   Hold DOWN Power Off");
     char line[80];
     const char* labels[] = {"MCU", "DISPLAY", "FLASH / PSRAM", "WI-FI MAC",
-                            "RTC / NFC", "BATTERY", "USB / CHARGE"};
+                            "BOARD", "BATTERY", "USB / CHARGE"};
     const int ys[] = {48, 78, 108, 138, 168, 198, 228};
     for (int i = 0; i < 7; ++i) {
         canvas_.Text(18, ys[i], labels[i]);
     }
     canvas_.Text(176, ys[0], "ESP32-S3");
-    canvas_.Text(176, ys[1], "400x300 1/4bpp");
+    canvas_.Text(176, ys[1], "400x300 B/W");
     std::snprintf(line, sizeof(line), "%lu MB / %lu MB",
                   static_cast<unsigned long>(flash_mb),
                   static_cast<unsigned long>(psram_mb));
     canvas_.Text(176, ys[2], line);
     canvas_.Text(176, ys[3], mac);
-    std::snprintf(line, sizeof(line), "%s / %s",
-                  rtc_ready ? "READY" : "N/A", nfc_ready ? "READY" : "N/A");
-    canvas_.Text(176, ys[4], line);
+    canvas_.Text(176, ys[4], "NM-EPD-420-BW");
     std::snprintf(line, sizeof(line), "%u%%  %u mV",
                   power.battery_percent, power.battery_mv);
     canvas_.Text(176, ys[5], power.battery_valid ? line : "NOT AVAILABLE");
@@ -271,13 +268,14 @@ esp_err_t ZectrixDemoUi::ShowDeviceInfo(
 
 esp_err_t ZectrixDemoUi::ShowAbout() {
     DrawFrame("ABOUT", "Hold OK Back   Hold DOWN Power Off");
-    canvas_.TextCentered(54, "ZECTRIX HARDWARE SHOWCASE", 1);
+    canvas_.TextCentered(54, "NM-EPD-420-BW SHOWCASE", 1);
     canvas_.TextCentered(88, "OPEN-SOURCE DEMONSTRATION", 1);
     canvas_.Line(44, 118, 355, 118);
     canvas_.TextCentered(138, "COPYRIGHT (C) 2026", 1);
-    canvas_.TextCentered(164, "ZECTRIX LAB", 2);
+    canvas_.TextCentered(158, "ZECTRIX LAB", 1);
+    canvas_.TextCentered(178, "ROCKBASE-IOT CONTRIBUTIONS", 1);
     canvas_.TextCentered(210, "MIT LICENSE", 1);
-    canvas_.TextCentered(238, "www.zectrix.com", 1);
+    canvas_.TextCentered(238, "github.com/RockBase-iot/NM-EPD-420", 1);
     return RefreshFull();
 }
 
