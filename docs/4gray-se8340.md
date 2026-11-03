@@ -415,15 +415,27 @@ Kconfig 只会写出 `CONFIG_...=y` 或 `# CONFIG_... is not set` 两种形式�
 
 ### 10.4 验证方法
 
-```bash
-# 黑白配置：不应出现 zectrix_gray4 的编译行，菜单只有 5 项
-grep -c ZECTRIX_EPD_PANEL_UC8176 sdkconfig        # 期望 0（被注释掉）
-idf.py -C . build 2>&1 | grep -c zectrix_gray4    # 期望 0
+编译日志里 `zectrix_gray4` 一定会出现（组件列表、空组件的安装目标），
+所以判据要看 **ninja 的编译规则** 和 **map 里的符号**，不是 grep 日志：
 
-# 四灰阶配置
-CONFIG_ZECTRIX_EPD_PANEL_UC8176=y
-idf.py build 2>&1 | grep zectrix_gray4            # 期望 2 行 Compiling
+```bash
+# 黑白配置（SSD1683）
+grep -n "CONFIG_ZECTRIX_EPD_PANEL" build/config/sdkconfig.h
+grep -c "zectrix_gray4_.*\.cc\.obj" build/build.ninja      # 期望 0
+grep -c "zectrix_gray4_render\|InitUc8176Gray4\|RefreshPartialUc8176" \
+     build/zectrix_epd_demo.map                             # 期望 0
+
+# 四灰阶配置（UC8176）
+grep -c "zectrix_gray4_.*\.cc\.obj" build/build.ninja      # 期望 2
+grep -c "zectrix_gray4_render\|InitUc8176Gray4" build/zectrix_epd_demo.map  # >0
 ```
 
-两种配置都已在本机 ESP-IDF v5.5.4 下编译通过。
+实测两种配置均 `Project build complete`（ESP-IDF v5.5.4）：
+
+| 配置 | bin 大小 | gray4 obj 规则 | 4 灰阶符号 |
+|---|---|---|---|
+| SSD1683 | `0xe37c0` | 0 | 全部不存在 |
+| UC8176 | `0xe50c0` | 2 | 都在 |
+
+差 6.3 KB，就是四灰阶波形表 + 2bpp 展开 + 画布和测试场景。
 
