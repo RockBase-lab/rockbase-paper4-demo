@@ -833,14 +833,18 @@ extern "C" esp_err_t zectrix_epd_refresh_full_4gray(zectrix_epd_handle_t handle,
         handle->mode = err == ESP_OK ? PanelMode::kGray4 : PanelMode::kNone;
         handle->controller_ready = err == ESP_OK;
     }
+    const int64_t after_init_us = esp_timer_get_time();
     // 0x24 holds bit0 of the pixel value, 0x26 holds bit1.
     if (err == ESP_OK) {
         err = handle->WriteGray4Plane(0x24, framebuffer, 0);
     }
+    const int64_t after_plane0_us = esp_timer_get_time();
     if (err == ESP_OK) {
         err = handle->WriteGray4Plane(0x26, framebuffer, 1);
     }
+    const int64_t after_plane1_us = esp_timer_get_time();
     if (err == ESP_OK) err = handle->UpdateGray4();
+    const int64_t after_update_us = esp_timer_get_time();
     if (err != ESP_OK) {
         // A 4-level frame no longer matches the 1bpp baseline.
         handle->shadow_valid = false;
@@ -848,6 +852,15 @@ extern "C" esp_err_t zectrix_epd_refresh_full_4gray(zectrix_epd_handle_t handle,
         handle->shadow_valid = false;
         handle->partial_since_full = 0;
     }
+    // The waveform dominates a 4-level frame; this split makes it obvious
+    // whether a slow frame is the panel or the transport.
+    ESP_LOGI(kTag,
+             "4-level breakdown: init %lld ms, plane0 %lld ms, plane1 %lld ms, "
+             "waveform %lld ms",
+             static_cast<long long>((after_init_us - refresh_start_us) / 1000),
+             static_cast<long long>((after_plane0_us - after_init_us) / 1000),
+             static_cast<long long>((after_plane1_us - after_plane0_us) / 1000),
+             static_cast<long long>((after_update_us - after_plane1_us) / 1000));
     ESP_LOGI(kTag, "4-level refresh finished in %lld ms: %s",
              static_cast<long long>((esp_timer_get_time() - refresh_start_us) / 1000),
              esp_err_to_name(err));
