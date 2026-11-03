@@ -75,6 +75,20 @@ zectrix_epd_get_config(ZECTRIX_EPD_CONTROLLER_UC8176, &config);
 existing boards are unaffected. `zectrix_epd_supports_gray4()` reports whether
 the configured controller can render four levels.
 
+Controller support is also a build-time decision. The project Kconfig choice
+(`ZECTRIX_EPD_PANEL_SSD1683` by default, `ZECTRIX_EPD_PANEL_UC8176` for the
+4-level module) drives `ZECTRIX_EPD_UC8176_ENABLED` in `zectrix_epd.h`:
+
+| Build | UC8176 / 4-level code | `ZECTRIX_EPD_UC8176_ENABLED` |
+| --- | --- | --- |
+| SSD1683 (default) | not compiled, no LUT table linked | `0` |
+| SE8340 / UC8176 | compiled | `1` |
+
+In a black/white build `zectrix_epd_new()` rejects
+`ZECTRIX_EPD_CONTROLLER_UC8176` with `ESP_ERR_INVALID_ARG`, and the 4-level
+entry points stay declared but return `ESP_ERR_NOT_SUPPORTED`, so shared
+application code still compiles against either configuration.
+
 ## Full 4-level (2bpp) refresh
 
 ```c

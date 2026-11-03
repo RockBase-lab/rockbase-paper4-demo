@@ -44,10 +44,10 @@ idf.py -p /dev/ttyACM0 flash monitor
 ## 目录结构
 
 ```text
-components/zectrix_epd/       SSD1683 墨水屏公开驱动
+components/zectrix_epd/       SSD1683 / UC8176 墨水屏公开驱动
 components/zectrix_board/     NM-EPD-420-BW 引脚与外设适配层
 components/zectrix_demo_ui/   画布、点阵字库与英文演示 UI
-components/zectrix_gray4/    四灰阶画布与测试场景（SE8340 新屏）
+components/zectrix_gray4/     四灰阶画布与测试场景（仅 UC8176 配置编译）
 components/zectrix_self_test/ 硬件自检实现
 main/assets/                  内嵌显示素材
 tools/                        图片、动画与字库转换工具
@@ -73,6 +73,8 @@ USER 和 BOOT 均为低电平有效。GPIO3 为电池 ADC，GPIO43 为 ADC 使�
 - 设备信息：Flash、PSRAM、MAC、板卡型号和电池电压。
 - 关于页面：RockBase-iot 与 MIT License 信息。
 - 四灰阶实验室：黑板/深灰/浅灰/白 2bpp 全刷，含对位、色阶、抖动、文字和残影五个测试场景。
+  **只在选择 SE8340 / UC8176 面板时编译**；默认 SSD1683 配置下该菜单项与整条四灰阶
+  代码都不进固件，见 [docs/4gray-se8340.md](docs/4gray-se8340.md) 第 10 节。
 
 菜单局刷累计到一定次数后自动做全刷，控制 UI 残影。
 

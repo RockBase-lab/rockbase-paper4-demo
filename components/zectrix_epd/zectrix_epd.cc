@@ -14,6 +14,11 @@
 // differential (partial) update has a trustworthy baseline. In 4-level mode
 // the two banks become the two bits of the pixel value, and the waveform comes
 // from a custom LUT uploaded through 0x32 instead of the OTP black/white LUT.
+//
+// Build split: everything UC8176 / SE8340 / 4-level lives behind
+// ZECTRIX_EPD_UC8176_ENABLED, which Kconfig sets only for the
+// CONFIG_ZECTRIX_EPD_PANEL_UC8176 panel choice. The default SSD1683 build
+// compiles the black/white path alone.
 #include "zectrix_epd.h"
 
 #include <algorithm>
@@ -34,11 +39,17 @@ constexpr char kTag[] = "zectrix_epd";
 constexpr int kWidth = ZECTRIX_EPD_PANEL_WIDTH;
 constexpr int kHeight = ZECTRIX_EPD_PANEL_HEIGHT;
 constexpr int kBwStride = kWidth / 8;
+#if ZECTRIX_EPD_UC8176_ENABLED
 constexpr int kGray4Stride = kWidth / 4;
+#endif
 constexpr size_t kMaxTransferSize = 1024;
+#if ZECTRIX_EPD_UC8176_ENABLED
 // The KEGM042001M05 datasheet asks for one global update after every 10
 // partial updates (note 4 in section 9.4.2).
 constexpr int kUc8176PartialLimit = 10;
+#endif
+
+#if ZECTRIX_EPD_UC8176_ENABLED
 
 // 4-level waveform for 400x300 UC8176-class panels, as published by Waveshare
 // for the "4.2inch e-Paper V2" module (MIT licensed, see
@@ -93,6 +104,8 @@ constexpr std::array<uint8_t, ZECTRIX_EPD_4GRAY_LUT_BYTES> kDefaultGray4Lut = {
     0x32, 0x30,
 };
 
+#endif  // ZECTRIX_EPD_UC8176_ENABLED
+
 /** Panel state machine: which initialisation is currently loaded. */
 enum class PanelMode {
     kNone,
@@ -133,6 +146,8 @@ void WritePackedBit(uint8_t* data, size_t stride, int x, int y, uint8_t bit) {
     }
 }
 
+#if ZECTRIX_EPD_UC8176_ENABLED
+
 /**
  * Collapse one 2bpp source byte (4 pixels, 2 bits each) into 4 bits of a
  * single-bit-plane byte. bit_index 0 is the LSB of the pixel value (0x24 bank)
@@ -152,13 +167,16 @@ uint8_t BuildGray4PlaneByte(const uint8_t* source, int bit_index) {
                                 ExtractGray4Nibble(source[1], bit_index));
 }
 
+#endif  // ZECTRIX_EPD_UC8176_ENABLED
+
 }  // namespace
 
 struct zectrix_epd_t {
     explicit zectrix_epd_t(const zectrix_epd_config_t& value) : config(value) {
-        gray4_lut.fill(0);
+#if ZECTRIX_EPD_UC8176_ENABLED
         std::copy(kDefaultGray4Lut.begin(), kDefaultGray4Lut.end(),
                   gray4_lut.begin());
+#endif
     }
 
     zectrix_epd_config_t config = {};
@@ -172,7 +190,9 @@ struct zectrix_epd_t {
     bool shadow_valid = false;
     PanelMode mode = PanelMode::kNone;
     int partial_since_full = 0;
+#if ZECTRIX_EPD_UC8176_ENABLED
     std::array<uint8_t, ZECTRIX_EPD_4GRAY_LUT_BYTES> gray4_lut = {};
+#endif
 
     bool IsUc8176() const {
         return config.controller == ZECTRIX_EPD_CONTROLLER_UC8176;
@@ -293,6 +313,8 @@ struct zectrix_epd_t {
         return err;
     }
 
+#if ZECTRIX_EPD_UC8176_ENABLED
+
     // UC8176 / SE8340 black-and-white initialisation. The OTP waveform is
     // reused, so only the update-control, border and RAM addressing registers
     // are programmed.
@@ -348,8 +370,14 @@ struct zectrix_epd_t {
         return err;
     }
 
+#endif  // ZECTRIX_EPD_UC8176_ENABLED
+
     esp_err_t InitBw() {
+#if ZECTRIX_EPD_UC8176_ENABLED
         const esp_err_t err = IsUc8176() ? InitUc8176Bw() : InitSsd1683();
+#else
+        const esp_err_t err = InitSsd1683();
+#endif
         mode = err == ESP_OK ? PanelMode::kBw : PanelMode::kNone;
         controller_ready = err == ESP_OK;
         return err;
@@ -365,14 +393,20 @@ struct zectrix_epd_t {
         esp_err_t err = SendCommand(0x21);  // display update control
         if (err == ESP_OK) err = SendData(0x40);  // bypass RED as 0
         if (err == ESP_OK) err = SendData(0x00);  // single chip
+#if ZECTRIX_EPD_UC8176_ENABLED
         if (!IsUc8176()) {
             if (err == ESP_OK) err = SendCommand(0x1A);  // write temperature register
             if (err == ESP_OK) err = SendData(0x64);
         }
+#endif
         if (err == ESP_OK) err = SendCommand(0x22);  // master activation mask
         // SSD1683 keeps the fast full mask (display mode 2); the KEGM042001M05
         // datasheet's global update uses the plain 0xF7 mask.
+#if ZECTRIX_EPD_UC8176_ENABLED
         if (err == ESP_OK) err = SendData(IsUc8176() ? 0xF7 : 0xD7);
+#else
+        if (err == ESP_OK) err = SendData(0xD7);
+#endif
         if (err == ESP_OK) err = SendCommand(0x20);  // master activation
         if (err == ESP_OK) err = WaitBusy("full refresh");
         return err;
@@ -383,11 +417,45 @@ struct zectrix_epd_t {
         if (err == ESP_OK) err = SendData(0x00);
         if (err == ESP_OK) err = SendData(0x00);
         if (err == ESP_OK) err = SendCommand(0x22);  // master activation mask (partial)
+#if ZECTRIX_EPD_UC8176_ENABLED
         if (err == ESP_OK) err = SendData(IsUc8176() ? 0xFF : 0xFC);
+#else
+        if (err == ESP_OK) err = SendData(0xFC);
+#endif
         if (err == ESP_OK) err = SendCommand(0x20);
         if (err == ESP_OK) err = WaitBusy("partial refresh");
         return err;
     }
+
+    // SSD1683 partial refresh: load the new window into 0x24, run the
+    // differential update, then mirror the window into both banks so later
+    // partial cycles keep the earlier content (the controller does not copy
+    // current RAM into previous RAM by itself).
+    esp_err_t RefreshPartialSsd1683(const zectrix_epd_rect_t* rect,
+                                    const uint8_t* pixels, size_t pixels_size) {
+        const size_t source_stride = static_cast<size_t>(rect->width / 8);
+        esp_err_t err = SetRamArea(rect->x, rect->y, rect->width, rect->height);
+        if (err == ESP_OK) err = SendCommand(0x24);
+        if (err == ESP_OK) err = SendBytes(pixels, pixels_size);
+        if (err == ESP_OK) err = UpdatePartial();
+        if (err == ESP_OK) {
+            err = SetRamArea(rect->x, rect->y, rect->width, rect->height);
+            if (err == ESP_OK) err = WriteImageBank(0x24, pixels, pixels_size);
+            if (err == ESP_OK) err = SetRamArea(rect->x, rect->y, rect->width, rect->height);
+            if (err == ESP_OK) err = WriteImageBank(0x26, pixels, pixels_size);
+        }
+        if (err == ESP_OK) {
+            for (int y = 0; y < rect->height; ++y) {
+                for (int x = 0; x < rect->width; ++x) {
+                    WritePackedBit(shadow, kBwStride, rect->x + x, rect->y + y,
+                                   ReadPackedBit(pixels, source_stride, x, y));
+                }
+            }
+        }
+        return err;
+    }
+
+#if ZECTRIX_EPD_UC8176_ENABLED
 
     esp_err_t UpdateGray4() {
         esp_err_t err = SendCommand(0x21);
@@ -468,6 +536,8 @@ struct zectrix_epd_t {
         if (err == ESP_OK) err = WaitBusy("partial refresh");
         return err;
     }
+
+#endif  // ZECTRIX_EPD_UC8176_ENABLED
 
     esp_err_t RefreshFullLocked(const uint8_t* framebuffer, size_t size) {
         if (framebuffer == nullptr || size != ZECTRIX_EPD_1BPP_FRAME_BYTES) {
@@ -574,6 +644,18 @@ extern "C" void zectrix_epd_get_config(zectrix_epd_controller_t controller,
     }
 }
 
+/** True when the requested controller was compiled into this build. */
+bool IsControllerCompiled(zectrix_epd_controller_t controller) {
+    if (controller == ZECTRIX_EPD_CONTROLLER_SSD1683) {
+        return true;
+    }
+#if ZECTRIX_EPD_UC8176_ENABLED
+    return controller == ZECTRIX_EPD_CONTROLLER_UC8176;
+#else
+    return false;
+#endif
+}
+
 extern "C" esp_err_t zectrix_epd_new(const zectrix_epd_config_t* config,
                                       zectrix_epd_handle_t* out_handle) {
     if (out_handle != nullptr) {
@@ -581,8 +663,7 @@ extern "C" esp_err_t zectrix_epd_new(const zectrix_epd_config_t* config,
     }
     if (config == nullptr || out_handle == nullptr || config->spi_clock_hz <= 0 ||
         config->busy_timeout_ms == 0 ||
-        (config->controller != ZECTRIX_EPD_CONTROLLER_SSD1683 &&
-         config->controller != ZECTRIX_EPD_CONTROLLER_UC8176) ||
+        !IsControllerCompiled(config->controller) ||
         !GPIO_IS_VALID_OUTPUT_GPIO(config->pin_cs) ||
         !GPIO_IS_VALID_OUTPUT_GPIO(config->pin_dc) ||
         !GPIO_IS_VALID_OUTPUT_GPIO(config->pin_reset) ||
@@ -707,14 +788,25 @@ extern "C" bool zectrix_epd_is_powered(zectrix_epd_handle_t handle) {
 }
 
 extern "C" bool zectrix_epd_supports_gray4(zectrix_epd_handle_t handle) {
+#if ZECTRIX_EPD_UC8176_ENABLED
     if (handle == nullptr) return false;
     MutexGuard guard(handle->mutex);
     return guard.locked() && handle->IsUc8176();
+#else
+    (void)handle;
+    return false;  // No 4-level support in this build.
+#endif
 }
 
 extern "C" esp_err_t zectrix_epd_set_gray4_lut(zectrix_epd_handle_t handle,
                                                const uint8_t* lut,
                                                size_t lut_size) {
+#if !ZECTRIX_EPD_UC8176_ENABLED
+    (void)handle;
+    (void)lut;
+    (void)lut_size;
+    return ESP_ERR_NOT_SUPPORTED;  // No 4-level support in this build.
+#else
     if (handle == nullptr || lut == nullptr ||
         lut_size != ZECTRIX_EPD_4GRAY_LUT_BYTES) {
         return ESP_ERR_INVALID_ARG;
@@ -726,6 +818,7 @@ extern "C" esp_err_t zectrix_epd_set_gray4_lut(zectrix_epd_handle_t handle,
     handle->mode = handle->mode == PanelMode::kGray4 ? PanelMode::kNone
                                                      : handle->mode;
     return ESP_OK;
+#endif
 }
 
 extern "C" esp_err_t zectrix_epd_refresh_full_1bpp(zectrix_epd_handle_t handle,
@@ -758,42 +851,28 @@ extern "C" esp_err_t zectrix_epd_refresh_partial_1bpp(
     if (!handle->powered || !handle->controller_ready || !handle->shadow_valid) {
         return ESP_ERR_INVALID_STATE;
     }
+#if ZECTRIX_EPD_UC8176_ENABLED
     // The KEGM042001M05 datasheet requires a global update every 10 partial
     // updates; the shadow frame is up to date, so replay it as a full refresh.
     if (handle->IsUc8176() && handle->partial_since_full >= kUc8176PartialLimit) {
         return handle->RefreshFullLocked(handle->shadow, ZECTRIX_EPD_1BPP_FRAME_BYTES);
     }
+#endif
 
     const int64_t refresh_start_us = esp_timer_get_time();
 
     esp_err_t err = ESP_OK;
+#if ZECTRIX_EPD_UC8176_ENABLED
     if (handle->IsUc8176()) {
         // The UC8176 path rewrites both banks over the whole panel, so it owns
         // the shadow merge as well.
         err = handle->RefreshPartialUc8176(rect, pixels);
     } else {
-        if (err == ESP_OK) err = handle->SetRamArea(rect->x, rect->y, rect->width, rect->height);
-        if (err == ESP_OK) err = handle->SendCommand(0x24);
-        if (err == ESP_OK) err = handle->SendBytes(pixels, pixels_size);
-        if (err == ESP_OK) err = handle->UpdatePartial();
-        if (err == ESP_OK) {
-            // SSD1683 does not copy current RAM to previous RAM after a partial
-            // update. Mirror the new window to both banks before the next update
-            // so later differential waveforms retain earlier footprints.
-            err = handle->SetRamArea(rect->x, rect->y, rect->width, rect->height);
-            if (err == ESP_OK) err = handle->WriteImageBank(0x24, pixels, pixels_size);
-            if (err == ESP_OK) err = handle->SetRamArea(rect->x, rect->y, rect->width, rect->height);
-            if (err == ESP_OK) err = handle->WriteImageBank(0x26, pixels, pixels_size);
-        }
-        if (err == ESP_OK) {
-            for (int y = 0; y < rect->height; ++y) {
-                for (int x = 0; x < rect->width; ++x) {
-                    WritePackedBit(handle->shadow, kBwStride, rect->x + x, rect->y + y,
-                                   ReadPackedBit(pixels, source_stride, x, y));
-                }
-            }
-        }
+        err = handle->RefreshPartialSsd1683(rect, pixels, pixels_size);
     }
+#else
+    err = handle->RefreshPartialSsd1683(rect, pixels, pixels_size);
+#endif
     if (err == ESP_OK) {
         ++handle->partial_since_full;
     } else {
@@ -811,6 +890,12 @@ extern "C" esp_err_t zectrix_epd_refresh_partial_1bpp(
 extern "C" esp_err_t zectrix_epd_refresh_full_4gray(zectrix_epd_handle_t handle,
                                                     const uint8_t* framebuffer,
                                                     size_t framebuffer_size) {
+#if !ZECTRIX_EPD_UC8176_ENABLED
+    (void)handle;
+    (void)framebuffer;
+    (void)framebuffer_size;
+    return ESP_ERR_NOT_SUPPORTED;  // No 4-level support in this build.
+#else
     if (handle == nullptr || framebuffer == nullptr ||
         framebuffer_size != ZECTRIX_EPD_4GRAY_FRAME_BYTES) {
         return ESP_ERR_INVALID_ARG;
@@ -865,4 +950,5 @@ extern "C" esp_err_t zectrix_epd_refresh_full_4gray(zectrix_epd_handle_t handle,
              static_cast<long long>((esp_timer_get_time() - refresh_start_us) / 1000),
              esp_err_to_name(err));
     return err;
+#endif  // ZECTRIX_EPD_UC8176_ENABLED
 }

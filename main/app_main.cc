@@ -17,7 +17,9 @@
 #include "zectrix_board.h"
 #include "zectrix_demo_ui.h"
 #include "zectrix_epd.h"
+#if ZECTRIX_EPD_GRAY4_ENABLED
 #include "zectrix_gray4_test.h"
+#endif
 #include "zectrix_self_test.h"
 
 extern "C" {
@@ -74,7 +76,7 @@ public:
         }
 
         zectrix_epd_config_t config = {};
-#if defined(CONFIG_ZECTRIX_EPD_PANEL_UC8176)
+#if ZECTRIX_EPD_GRAY4_ENABLED
         // KEGM042001M05 / SE8340 panel: UC8176-V2 command set, 4-level capable.
         zectrix_epd_get_config(ZECTRIX_EPD_CONTROLLER_UC8176, &config);
 #else
@@ -159,13 +161,33 @@ private:
     }
 
     ControlResult RunHome() {
-        static constexpr const char* kItems[] = {
-            "AUTO SHOWCASE", "DISPLAY GALLERY", "4-GRAY LAB",
-            "HARDWARE TESTS", "DEVICE INFO", "ABOUT & LICENSE"};
+        // The 4-level lab is compiled only into a 4-level panel build, so the
+        // menu and its dispatch share the switch with the driver support.
+        enum HomeItem : size_t {
+            kAutoShowcase = 0,
+            kDisplayGallery,
+#if ZECTRIX_EPD_GRAY4_ENABLED
+            kGray4Lab,
+#endif
+            kHardwareTests,
+            kDeviceInfo,
+            kAbout,
+            kHomeItemCount,
+        };
+        static constexpr const char* kItems[kHomeItemCount] = {
+            "AUTO SHOWCASE",
+            "DISPLAY GALLERY",
+#if ZECTRIX_EPD_GRAY4_ENABLED
+            "4-GRAY LAB",
+#endif
+            "HARDWARE TESTS",
+            "DEVICE INFO",
+            "ABOUT & LICENSE"};
         size_t selected = 0;
         while (true) {
             const ControlResult menu = RunMenu(
-                "ZECTRIX | HARDWARE SHOWCASE", kItems, std::size(kItems),
+                "ZECTRIX | HARDWARE SHOWCASE", kItems,
+                static_cast<size_t>(kHomeItemCount),
                 "UP/DOWN Move  OK Select  Hold DOWN Off", &selected,
                 kHomeIdleTimeout);
             if (menu == ControlResult::kShutdown) {
@@ -179,26 +201,33 @@ private:
             }
             // A timeout and selecting AUTO SHOWCASE intentionally share the
             // same first action.
-            if (selected == 0) {
-                const ControlResult result = RunAutoShowcase();
-                if (result == ControlResult::kShutdown) return result;
-            } else if (selected == 1) {
-                const ControlResult result = RunDisplayGallery();
-                if (result == ControlResult::kShutdown) return result;
-            } else if (selected == 2) {
-                const ControlResult result = RunGray4Lab();
-                if (result == ControlResult::kShutdown) return result;
-            } else if (selected == 3) {
-                const ControlResult result = RunHardwareTests();
-                if (result == ControlResult::kShutdown) return result;
-            } else if (selected == 4) {
-                const ControlResult result = RunDeviceInfo();
-                if (result == ControlResult::kShutdown) return result;
-            } else if (selected == 5) {
-                ESP_ERROR_CHECK(ui_.ShowAbout());
-                const ControlResult result = Wait(portMAX_DELAY, false);
-                if (result == ControlResult::kShutdown) return result;
+            ControlResult result = ControlResult::kContinue;
+            switch (static_cast<HomeItem>(selected)) {
+                case kAutoShowcase:
+                    result = RunAutoShowcase();
+                    break;
+                case kDisplayGallery:
+                    result = RunDisplayGallery();
+                    break;
+#if ZECTRIX_EPD_GRAY4_ENABLED
+                case kGray4Lab:
+                    result = RunGray4Lab();
+                    break;
+#endif
+                case kHardwareTests:
+                    result = RunHardwareTests();
+                    break;
+                case kDeviceInfo:
+                    result = RunDeviceInfo();
+                    break;
+                case kAbout:
+                    ESP_ERROR_CHECK(ui_.ShowAbout());
+                    result = Wait(portMAX_DELAY, false);
+                    break;
+                default:
+                    break;
             }
+            if (result == ControlResult::kShutdown) return result;
         }
     }
 
@@ -364,6 +393,8 @@ private:
         }
     }
 
+#if ZECTRIX_EPD_GRAY4_ENABLED
+
     // Show one 4-level test scene. The image stays on the panel while we
     // wait, so the timing printout goes to the console instead of the screen.
     ControlResult RunGray4Scene(size_t index, TickType_t hold) {
@@ -415,6 +446,8 @@ private:
             if (result == ControlResult::kShutdown) return result;
         }
     }
+
+#endif  // ZECTRIX_EPD_GRAY4_ENABLED
 
     ControlResult RunHardwareTests() {
         static constexpr const char* kItems[] = {

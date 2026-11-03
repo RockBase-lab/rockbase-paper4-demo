@@ -110,8 +110,9 @@ HW RESET → busy
 | `components/zectrix_epd/include/zectrix_epd.h` | 新增 `zectrix_epd_controller_t`、`zectrix_epd_gray4_level_t`、`ZECTRIX_EPD_4GRAY_FRAME_BYTES`(30000)、`ZECTRIX_EPD_4GRAY_LUT_BYTES`(233)；新增 `zectrix_epd_get_config()`、`zectrix_epd_supports_gray4()`、`zectrix_epd_refresh_full_4gray()`、`zectrix_epd_set_gray4_lut()`。 |
 | `components/zectrix_epd/zectrix_epd.cc` | 控制器分派（`InitSsd1683` / `InitUc8176Bw` / `InitUc8176Gray4`）；模式状态机 `PanelMode`；`WriteGray4Plane()` 位平面展开；四灰阶 LUT 与 `UpdateGray4()`（`0x22=0xCF`）；UC8176 partial（`0x22=0xFF`）与「每 10 次 partial 强制一次 global」；电源关断沿用 `0x22=0x83`。 |
 | `components/zectrix_gray4/` | 新组件：`ZectrixGray4Canvas`（2bpp 画布 + 4×4 Bayer 抖动）、5 个测试场景、`zectrix_gray4_render()`。 |
-| `main/app_main.cc` | 主菜单新增 `4-GRAY LAB`（第 3 项），子菜单 5 个场景 + RUN ALL；控制器按 Kconfig 选择。 |
-| `main/Kconfig.projbuild` | `ZECTRIX_EPD_PANEL_SSD1683`（默认）/ `ZECTRIX_EPD_PANEL_UC8176`。 |
+| `main/app_main.cc` | 主菜单新增 `4-GRAY LAB`（第 3 项），子菜单 5 个场景 + RUN ALL；控制器与菜单项都在 `#if ZECTRIX_EPD_GRAY4_ENABLED` 内。 |
+| `main/Kconfig.projbuild` | `ZECTRIX_EPD_PANEL_SSD1683`（默认，黑白）/ `ZECTRIX_EPD_PANEL_UC8176`（四灰阶）；后者是唯一的编译开关。 |
+| `main/CMakeLists.txt` / `components/zectrix_gray4/CMakeLists.txt` | 只在 UC8176 配置下引入 `zectrix_gray4`；黑白配置下该组件不编译任何源文件。 |
 | `THIRD_PARTY_NOTICES.md` | 记录 Waveshare 四灰阶波形表的 MIT 来源。 |
 
 ### API 用法
@@ -131,17 +132,21 @@ zectrix_epd_power_off(epd);
 
 ## 5. 怎么跑
 
+四灰阶是一个**编译期开关**，不是运行时选项：只有选了 UC8176 面板，四灰阶的驱动、
+波形表和菜单项才进固件（细节见第 10 节）。
+
 ```bash
 # 1. 选新屏控制器（二选一）
 #    a) menuconfig: ZECTRIX EPD demo -> 4.2-inch panel controller -> SE8340 / UC8176
-#    b) 或直接往 sdkconfig.defaults / sdkconfig 里加一行：
+#    b) 或直接往 sdkconfig 里加一行：
 CONFIG_ZECTRIX_EPD_PANEL_UC8176=y
 
 # 2. 编译烧写（本机已装 ESP-IDF v5.5.4）
 idf.py build flash monitor
 ```
 
-菜单路径：`主菜单 → 4-GRAY LAB (2BPP)`。
+菜单路径：`主菜单 → 4-GRAY LAB (2BPP)`。换回原厂黑白屏时把选择改回
+`SSD1683`，`4-GRAY LAB` 与整条四灰阶代码一起消失，无需改代码。
 
 每个场景刷完**画面留在屏上**，耗时和结果打到串口（不覆盖画面，方便肉眼判读）：
 
@@ -315,3 +320,110 @@ b4 Load LUT(mode1) b0 Disable clock
 >
 > 串口每次会打印 `4-level breakdown: init X ms, plane0 Y ms, plane1 Z ms, waveform W ms`，
 > 四段之和即总耗时，可直接确认是不是波形吃掉全部时间。
+
+---
+
+## 10. 构建结构：四灰阶只在四灰阶屏配置下编译（2026-11-03）
+
+### 10.1 一个开关贯穿 Kconfig → 头文件 → CMake
+
+```
+main/Kconfig.projbuild  choice ZECTRIX_EPD_PANEL
+        ├── ZECTRIX_EPD_PANEL_SSD1683  (default)  ──►  CONFIG_ZECTRIX_EPD_PANEL_SSD1683=y
+        └── ZECTRIX_EPD_PANEL_UC8176              ──►  CONFIG_ZECTRIX_EPD_PANEL_UC8176=y
+                                   │
+                                   ▼
+zectrix_epd.h   ZECTRIX_EPD_UC8176_ENABLED  = 1 / 0
+                ZECTRIX_EPD_GRAY4_ENABLED   = ZECTRIX_EPD_UC8176_ENABLED
+                                   │
+        ┌──────────────────────────┼──────────────────────────┐
+        ▼                          ▼                          ▼
+zectrix_epd.cc               zectrix_gray4/CMakeLists   main/CMakeLists + app_main.cc
+驱动侧条件编译                 未启用则 register 空组件、   未启用则不 REQUIRES
+                                不编译任何 .cc              该组件、菜单无 4-GRAY LAB
+```
+
+### 10.2 两种配置下固件里到底有什么
+
+| 内容 | SSD1683（默认，黑白） | SE8340 / UC8176（四灰阶） |
+|---|---|---|
+| `kDefaultGray4Lut`（233 B 波形表） | **不链接** | 链接 |
+| 2bpp 位平面展开 `ExtractGray4Nibble` / `BuildGray4PlaneByte` / `WriteGray4Plane` | **不编译** | 编译 |
+| `InitUc8176Bw` / `InitUc8176Gray4` / `UpdateGray4` / `RefreshPartialUc8176` | **不编译** | 编译 |
+| `zectrix_gray4` 组件（画布 + 5 个场景） | **0 个编译单元** | 2 个编译单元 |
+| 主菜单 `4-GRAY LAB` | **不出现**（菜单 5 项） | 出现（菜单 6 项） |
+| `UpdateFull` / `UpdatePartial` 的 `0x22` 掩码 | 固定 `0xD7` / `0xFC` | 运行期按控制器选 `0xF7`/`0xD7`、`0xFF`/`0xFC` |
+| `zectrix_epd_new(UC8176)` | 返回 `ESP_ERR_INVALID_ARG` | 正常 |
+| 四条四灰阶 API | 保留符号，返回 `ESP_ERR_NOT_SUPPORTED` | 实实现 |
+
+保留符号而不是整段删除，是为了让上层代码（含外部集成方）用同一份源码在两个配置下都能编译通过，
+只是运行时拿到 `ESP_ERR_NOT_SUPPORTED`。
+
+### 10.3 为什么用 CMake 里的组件判断、而不是只在 C++ 里 `#if`
+
+ESP-IDF 会把 `components/` 下**所有**组件都参与构建，不管有没有被别的组件 `REQUIRES`。
+所以仅靠 `app_main.cc` 里的 `#if` 只能让菜单项消失，`zectrix_gray4_canvas.cc` /
+`zectrix_gray4_test.cc` 依旧会被编译进镜像（代码虽然被链接器回收，编译时间和警告噪音照旧）。
+`components/zectrix_gray4/CMakeLists.txt` 开头直接短路，才是真正“不编译”。
+
+### 10.3.1 ⚠ 两个 CMake 坑，都实测踩过
+
+**坑一：组件 CMakeLists 里读不到 `CONFIG_*`。**
+第一次写的是 `if(NOT CONFIG_ZECTRIX_EPD_PANEL_UC8176)`，**两种配置下都取到假值**。
+`if(CONFIG_X)` 对未定义变量恒假、`if(NOT CONFIG_X)` 恒真，**不报错、静默走错分支**。
+结果 UC8176 配置里 `zectrix_gray4` 被注册成空组件，紧接着编译报：
+
+```
+fatal error: zectrix_epd.h: No such file or directory
+Compilation failed because zectrix_gray4_test.h (in "zectrix_gray4" component)
+includes zectrix_epd.h ... not in the requirements list of "zectrix_gray4"
+```
+
+**坑二：`idf_build_get_config()` 也不能用。**
+它是正解的样子，但 ESP-IDF 会用 `tools/cmake/scripts/component_get_requirements.cmake`
+以 **script 模式先把每个组件 CMakeLists 跑一遍**来收集 `REQUIRES`，那一遍里只有
+`idf_build_get_property()`，没有 `idf_build_get_config()`，直接报
+`Unknown CMake command "idf_build_get_config"`。
+
+**最终写法**：script 模式和正式配置 pass 唯一都有的东西是 build 属性 `SDKCONFIG`
+（sdkconfig 的文件路径），所以开关从**文件内容**取。逻辑放在
+`cmake/zectrix_panel_switch.cmake`，两个 CMakeLists 各自 `include` 一次：
+
+```cmake
+# cmake/zectrix_panel_switch.cmake
+idf_build_get_property(zectrix_sdkconfig SDKCONFIG)
+file(STRINGS "${zectrix_sdkconfig}" zectrix_panel_switch_line
+     REGEX "^CONFIG_ZECTRIX_EPD_PANEL_UC8176=")
+if(zectrix_panel_switch_line)
+    set(zectrix_panel_uc8176 TRUE)
+else()
+    set(zectrix_panel_uc8176 FALSE)
+endif()
+```
+
+```cmake
+# components/zectrix_gray4/CMakeLists.txt
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/zectrix_panel_switch.cmake")
+if(NOT zectrix_panel_uc8176)
+    idf_component_register()   # 空组件：不编译、不导出 include
+    return()
+endif()
+```
+
+Kconfig 只会写出 `CONFIG_...=y` 或 `# CONFIG_... is not set` 两种形式，
+所以对赋值行做 REGEX 匹配就够了，`=n` 时匹配不到、变量为空即关闭。
+
+### 10.4 验证方法
+
+```bash
+# 黑白配置：不应出现 zectrix_gray4 的编译行，菜单只有 5 项
+grep -c ZECTRIX_EPD_PANEL_UC8176 sdkconfig        # 期望 0（被注释掉）
+idf.py -C . build 2>&1 | grep -c zectrix_gray4    # 期望 0
+
+# 四灰阶配置
+CONFIG_ZECTRIX_EPD_PANEL_UC8176=y
+idf.py build 2>&1 | grep zectrix_gray4            # 期望 2 行 Compiling
+```
+
+两种配置都已在本机 ESP-IDF v5.5.4 下编译通过。
+

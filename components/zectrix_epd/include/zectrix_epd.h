@@ -8,6 +8,7 @@
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_err.h"
+#include "sdkconfig.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -20,6 +21,24 @@ extern "C" {
 #define ZECTRIX_EPD_4GRAY_FRAME_BYTES 30000
 /** Size of the LUT blob accepted by zectrix_epd_set_gray4_lut(). */
 #define ZECTRIX_EPD_4GRAY_LUT_BYTES 233
+
+/**
+ * Panel build switch.
+ *
+ * The entire 4-level path is compiled in only when the project is
+ * configured for the KEGM042001M05 module
+ * (CONFIG_ZECTRIX_EPD_PANEL_UC8176). The default build targets the SSD1683
+ * black/white panel and links no 4-level waveform table, no 2bpp frame
+ * expansion and no UC8176 initialisation code.
+ */
+#if defined(CONFIG_ZECTRIX_EPD_PANEL_UC8176)
+#define ZECTRIX_EPD_UC8176_ENABLED 1
+#else
+#define ZECTRIX_EPD_UC8176_ENABLED 0
+#endif
+
+/** 4-level output exists only in the UC8176 / SE8340 panel build. */
+#define ZECTRIX_EPD_GRAY4_ENABLED ZECTRIX_EPD_UC8176_ENABLED
 
 /** Opaque driver instance. All public operations are synchronous. */
 typedef struct zectrix_epd_t* zectrix_epd_handle_t;
@@ -143,6 +162,10 @@ esp_err_t zectrix_epd_refresh_partial_1bpp(zectrix_epd_handle_t handle,
  *
  * A 4-level refresh invalidates the 1bpp partial-refresh baseline, so a full
  * 1bpp refresh is required before the next partial update.
+ *
+ * Only declared as a real entry point when ZECTRIX_EPD_GRAY4_ENABLED is 1;
+ * otherwise it is a stub that returns ESP_ERR_NOT_SUPPORTED, so callers can
+ * keep a single source tree for both panel builds.
  */
 esp_err_t zectrix_epd_refresh_full_4gray(zectrix_epd_handle_t handle,
                                          const uint8_t* framebuffer,
@@ -154,7 +177,8 @@ esp_err_t zectrix_epd_refresh_full_4gray(zectrix_epd_handle_t handle,
  * lut must hold ZECTRIX_EPD_4GRAY_LUT_BYTES bytes laid out as: the 227-byte
  * 0x32 block, then the 0x3F option byte, then VGH (0x03), VSH1/VSH2/VSL
  * (0x04 x3) and VCOM (0x2C). The blob is copied; the caller keeps ownership.
- * Takes effect on the next 4-level refresh.
+ * Takes effect on the next 4-level refresh. Returns ESP_ERR_NOT_SUPPORTED in
+ * a black/white only build.
  */
 esp_err_t zectrix_epd_set_gray4_lut(zectrix_epd_handle_t handle,
                                     const uint8_t* lut, size_t lut_size);
