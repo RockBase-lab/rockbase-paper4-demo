@@ -418,6 +418,57 @@ struct zectrix_epd_t {
         return err;
     }
 
+    // Partial refresh for the UC8176 / SE8340. The datasheet (9.4.2) powers the
+    // analog block up first, then loads the frame, then runs the update, so both
+    // image banks are defined before the waveform starts. The old code wrote
+    // only a sub window into 0x24 and left 0x26 to whatever SWRESET happened to
+    // preserve, which is why a partial cycle repainted part of the panel and
+    // the rest only appeared on the following cycle.
+    //
+    // Both banks are now rewritten in full every cycle: 0x26 gets the frame
+    // that is currently on the glass (the shadow before the merge), 0x24 gets
+    // the frame with the new window merged in. That costs 30 KB of SPI (~25 ms
+    // at 10 MHz) against a ~1 s waveform, and it makes the differential LUT
+    // independent of what the controller kept in RAM across a power cycle.
+    esp_err_t RefreshPartialUc8176(const zectrix_epd_rect_t* rect,
+                                   const uint8_t* pixels) {
+        esp_err_t err = SendCommand(0x3C);  // border follows VCOM
+        if (err == ESP_OK) err = SendData(0x80);
+        if (err == ESP_OK) err = SendCommand(0x21);  // display update control 1
+        if (err == ESP_OK) err = SendData(0x00);
+        if (err == ESP_OK) err = SendData(0x00);
+        if (err == ESP_OK) err = SendCommand(0x22);  // clock + analog on
+        if (err == ESP_OK) err = SendData(0xC0);
+        if (err == ESP_OK) err = SendCommand(0x20);
+        if (err == ESP_OK) err = WaitBusy("partial power on");
+
+        // OLD plane: the image that is on the glass right now.
+        if (err == ESP_OK) err = SetRamArea(0, 0, kWidth, kHeight);
+        if (err == ESP_OK) {
+            err = WriteImageBank(0x26, shadow, ZECTRIX_EPD_1BPP_FRAME_BYTES);
+        }
+
+        // Merge the requested window, then stream the whole new frame.
+        if (err == ESP_OK) {
+            const size_t source_stride = static_cast<size_t>(rect->width / 8);
+            for (int y = 0; y < rect->height; ++y) {
+                for (int x = 0; x < rect->width; ++x) {
+                    WritePackedBit(shadow, kBwStride, rect->x + x, rect->y + y,
+                                   ReadPackedBit(pixels, source_stride, x, y));
+                }
+            }
+            err = SetRamArea(0, 0, kWidth, kHeight);
+        }
+        if (err == ESP_OK) {
+            err = WriteImageBank(0x24, shadow, ZECTRIX_EPD_1BPP_FRAME_BYTES);
+        }
+        if (err == ESP_OK) err = SendCommand(0x22);  // partial update
+        if (err == ESP_OK) err = SendData(0xFF);
+        if (err == ESP_OK) err = SendCommand(0x20);
+        if (err == ESP_OK) err = WaitBusy("partial refresh");
+        return err;
+    }
+
     esp_err_t RefreshFullLocked(const uint8_t* framebuffer, size_t size) {
         if (framebuffer == nullptr || size != ZECTRIX_EPD_1BPP_FRAME_BYTES) {
             return ESP_ERR_INVALID_ARG;
@@ -717,32 +768,33 @@ extern "C" esp_err_t zectrix_epd_refresh_partial_1bpp(
 
     esp_err_t err = ESP_OK;
     if (handle->IsUc8176()) {
-        err = handle->SendCommand(0x3C);  // border waveform, white during partial
-        if (err == ESP_OK) err = handle->SendData(0x80);
-    }
-    if (err == ESP_OK) err = handle->SetRamArea(rect->x, rect->y, rect->width, rect->height);
-    if (err == ESP_OK) err = handle->SendCommand(0x24);
-    if (err == ESP_OK) err = handle->SendBytes(pixels, pixels_size);
-    if (err == ESP_OK) err = handle->UpdatePartial();
-    if (handle->IsUc8176()) {
-        // The UC8176 keeps the previous frame internally and computes the
-        // differential waveform itself, so 0x26 must not be rewritten here.
-    } else if (err == ESP_OK) {
-        // SSD1683 does not copy current RAM to previous RAM after a partial
-        // update. Mirror the new window to both banks before the next update
-        // so later differential waveforms retain earlier footprints.
-        err = handle->SetRamArea(rect->x, rect->y, rect->width, rect->height);
-        if (err == ESP_OK) err = handle->WriteImageBank(0x24, pixels, pixels_size);
+        // The UC8176 path rewrites both banks over the whole panel, so it owns
+        // the shadow merge as well.
+        err = handle->RefreshPartialUc8176(rect, pixels);
+    } else {
         if (err == ESP_OK) err = handle->SetRamArea(rect->x, rect->y, rect->width, rect->height);
-        if (err == ESP_OK) err = handle->WriteImageBank(0x26, pixels, pixels_size);
-    }
-    if (err == ESP_OK) {
-        for (int y = 0; y < rect->height; ++y) {
-            for (int x = 0; x < rect->width; ++x) {
-                WritePackedBit(handle->shadow, kBwStride, rect->x + x, rect->y + y,
-                               ReadPackedBit(pixels, source_stride, x, y));
+        if (err == ESP_OK) err = handle->SendCommand(0x24);
+        if (err == ESP_OK) err = handle->SendBytes(pixels, pixels_size);
+        if (err == ESP_OK) err = handle->UpdatePartial();
+        if (err == ESP_OK) {
+            // SSD1683 does not copy current RAM to previous RAM after a partial
+            // update. Mirror the new window to both banks before the next update
+            // so later differential waveforms retain earlier footprints.
+            err = handle->SetRamArea(rect->x, rect->y, rect->width, rect->height);
+            if (err == ESP_OK) err = handle->WriteImageBank(0x24, pixels, pixels_size);
+            if (err == ESP_OK) err = handle->SetRamArea(rect->x, rect->y, rect->width, rect->height);
+            if (err == ESP_OK) err = handle->WriteImageBank(0x26, pixels, pixels_size);
+        }
+        if (err == ESP_OK) {
+            for (int y = 0; y < rect->height; ++y) {
+                for (int x = 0; x < rect->width; ++x) {
+                    WritePackedBit(handle->shadow, kBwStride, rect->x + x, rect->y + y,
+                                   ReadPackedBit(pixels, source_stride, x, y));
+                }
             }
         }
+    }
+    if (err == ESP_OK) {
         ++handle->partial_since_full;
     } else {
         // A timeout can leave the physical window partially updated. Refuse
