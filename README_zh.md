@@ -47,6 +47,7 @@ idf.py -p /dev/ttyACM0 flash monitor
 components/zectrix_epd/       SSD1683 墨水屏公开驱动
 components/zectrix_board/     NM-EPD-420-BW 引脚与外设适配层
 components/zectrix_demo_ui/   画布、点阵字库与英文演示 UI
+components/zectrix_gray4/    四灰阶画布与测试场景（SE8340 新屏）
 components/zectrix_self_test/ 硬件自检实现
 main/assets/                  内嵌显示素材
 tools/                        图片、动画与字库转换工具
@@ -71,6 +72,7 @@ USER 和 BOOT 均为低电平有效。GPIO3 为电池 ADC，GPIO43 为 ADC 使�
 - 硬件测试：Wi-Fi RF、扬声器/麦克风声学回环、电池和双按键。
 - 设备信息：Flash、PSRAM、MAC、板卡型号和电池电压。
 - 关于页面：RockBase-iot 与 MIT License 信息。
+- 四灰阶实验室：黑板/深灰/浅灰/白 2bpp 全刷，含对位、色阶、抖动、文字和残影五个测试场景。
 
 菜单局刷累计到一定次数后自动做全刷，控制 UI 残影。
 
@@ -89,7 +91,8 @@ Copyright (c) 2026。NM-EPD-420-BW 适配版本采用 [MIT License](LICENSE) 发
 硬件，不表示任一方认可另一方。EPD 集成接口见
 [docs/EPD_API.md](docs/EPD_API.md)，硬件引脚见
 [docs/HARDWARE.md](docs/HARDWARE.md)，测试判定见
-[docs/TEST_CRITERIA.md](docs/TEST_CRITERIA.md)。
+[docs/TEST_CRITERIA.md](docs/TEST_CRITERIA.md)。四灰阶实现见
+[docs/4gray-se8340.md](docs/4gray-se8340.md)。
 欢迎参与改进，提交前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 官方链接

@@ -22,6 +22,14 @@ The audio codec abstraction is obtained through ESP-IDF Component Manager as
 `espressif/esp_codec_dev`. Its license file is delivered with the downloaded
 component in `managed_components/espressif__esp_codec_dev/LICENSE`.
 
+## Waveshare 4-level (4-gray) waveform table
+
+The 233-byte 4-level LUT in `components/zectrix_epd/zectrix_epd.cc`
+(`kDefaultGray4Lut`) is taken from Waveshare's MIT-licensed 4.2 inch e-Paper V2
+driver (`EPD_4in2_V2.c`, `LUT_ALL`), https://github.com/waveshare/e-Paper. It is
+used as a starting waveform for 400x300 UC8176-class panels and can be replaced
+at run time through `zectrix_epd_set_gray4_lut()`.
+
 ## Demonstration artwork
 
 The lighthouse, snowy-path and mountain images in `main/assets` were created

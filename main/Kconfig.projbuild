@@ -1,0 +1,19 @@
+menu "ZECTRIX EPD demo"
+
+    choice ZECTRIX_EPD_PANEL
+        prompt "4.2-inch panel controller"
+        default ZECTRIX_EPD_PANEL_SSD1683
+        help
+            Select the controller of the 400x300 panel fitted to the
+            NM-EPD-420 board. The demo defaults to the original SSD1683
+            panel; pick SE8340 / UC8176 for the Qingyue KEGM042001M05
+            (PV420022) module, which adds the 4-level display path.
+
+        config ZECTRIX_EPD_PANEL_SSD1683
+            bool "SSD1683 (GYE042A87, black/white only)"
+
+        config ZECTRIX_EPD_PANEL_UC8176
+            bool "SE8340 / UC8176 (KEGM042001M05, 4-level capable)"
+    endchoice
+
+endmenu

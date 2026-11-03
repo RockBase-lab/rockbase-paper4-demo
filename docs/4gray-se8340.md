@@ -1,0 +1,190 @@
+# KEGM042001M05 / SE8340 四灰阶实现说明
+
+> 适用：清越光电 KEGM042001M05（产品代码 PV420022，规格书 YES-0297-Y01 Y01，2022-06-17）
+> 4.2 寸 400×300、驱动 IC **SE8340**、SPI 4 线、FPC 与 NM-EPD-420-BW 同款。
+> 分支：`feat/4gray-se8340`
+
+---
+
+## 1. 结论先行
+
+1. **这块屏能出真四灰阶**（黑 / 深灰 / 浅灰 / 白），做法是 2 bit/像素 + 两个图像 RAM 位平面 + 自定义波形 LUT，**不是空间抖动假灰阶**。
+2. **换屏不能只换 LUT**：SE8340 走的是 UC8176-V2 命令集（0x11 / 0x44 / 0x45 / 0x3C / 0x22+0x20），原来 SSD1683 那套初始化（0x01 / 0x18 / 0x22=0xD7）在这块屏上完全不适用。分支里已经把两个控制器做成 `zectrix_epd_config_t.controller` 二选一。
+3. **真正的风险只有一处：波形**。出厂 OTP 只烧了黑白 LUT，四灰阶必须自己下发 0x32 波形表。分支里内置的是 400×300 / UC8176 类面板的公开波形（Waveshare 4.2" V2，MIT），能出灰阶，但**不是这块屏调过的波形** —— 想要最佳对比度/最低鬼影，得向清越索取该型号的四灰阶 LUT，然后 `zectrix_epd_set_gray4_lut()` 覆盖，不用改代码。
+
+---
+
+## 2. 判定依据：SE8340 = UC8176-V2 命令集
+
+规格书 9.4.1 / 9.4.2 的推荐初始化码逐条对照：
+
+| 规格书命令 | 作用 | UC8176-V2 | SSD1683（旧屏 GYE042A87） |
+|---|---|---|---|
+| `0x12` | 软复位 | ✅ | ✅ |
+| `0x11` `0x01` | RAM 写入模式（厂商用 X−/Y− 反扫） | ✅ | ✅ |
+| `0x44` `00 31` | RAM X 起止（0…49 字节 = 400 px） | ✅ | ✅ |
+| `0x45` `2B 01 00 00` | RAM Y 起止（299 → 0，反扫） | ✅ | ✅ |
+| `0x4E` / `0x4F` | RAM X/Y 计数器 | ✅ | ✅ |
+| `0x24` / `0x26` | 两路图像 RAM | ✅ | ✅ |
+| `0x3C` `0x80` | 边框波形（仅 partial 表出现） | ✅ | ❌ 无此命令 |
+| `0x21` `00 00` | 显示更新控制 | ✅ | ✅ |
+| `0x22` `F7` / `FF` + `0x20` | 主激活掩码 + 激活 | ✅ | ✅ |
+| `0x01` / `0x18` | MUX / 内置温度传感器 | ❌ 未出现 | ✅（旧驱动在用） |
+
+`0x44/0x45/0x4E/0x4F/0x3C/0x22+0x20` 这一组只存在于 UltraChip UC8176 / UC8151 系列，SSD1683 没有。所以判定：**SE8340 是 UC8176-V2 兼容控制器**，我们按 UC8176 序列驱动它。
+
+### 与厂商样例码的两处有意偏离
+
+| 项 | 厂商样例 | 本实现 | 原因 |
+|---|---|---|---|
+| 扫描方向 | `0x11=0x01`（X−, Y−），Y 从 299 到 0 | `0x11=0x03`（X+, Y+），Y 从 0 到 299 | 规格书注 1 明确「可按实际扫描模式自定义」。正扫可以让 framebuffer 行序与旧屏完全一致，画布代码不用改。**若实测画面上下翻转，改成 `0x01` + Y 反向即可**（`SetRamArea()` 一处）。 |
+| 边框波形 | 未设置（用 OTP 默认） | 全屏刷新 `0x3C=0x05`，partial `0x3C=0x80` | 与 UC8176 参考实现一致，避免边框残影。 |
+
+---
+
+## 3. 四灰阶的硬件原理
+
+### 3.1 像素 → 位平面
+
+每个像素 2 bit，两个 RAM bank 各存 1 bit：
+
+| 逻辑等级 | 2 bit 值 | `0x24`（bit0） | `0x26`（bit1） | 屏幕效果 |
+|---|---|---|---|---|
+| `ZECTRIX_EPD_GRAY4_BLACK` | `00` | 0 | 0 | 黑 |
+| `ZECTRIX_EPD_GRAY4_DARK` | `01` | 1 | 0 | 深灰 |
+| `ZECTRIX_EPD_GRAY4_LIGHT` | `10` | 0 | 1 | 浅灰 |
+| `ZECTRIX_EPD_GRAY4_WHITE` | `11` | 1 | 1 | 白 |
+
+（该映射与 Waveshare `EPD_4IN2_V2_Display_4Gray()` 的两段打包逻辑逐位一致，已用穷举 + 随机 400 像素行比对验证。）
+
+帧缓冲格式：400×300、行优先、4 像素/字节、字节内 MSB 是左边的像素，**30000 字节**。
+
+驱动器不做整帧缓存：`WriteGray4Plane()` 每次把一行 100 字节展开成 50 字节位平面行直接推 SPI，所以四灰阶刷新**不额外占 RAM**（只多 50 字节栈）。
+
+### 3.2 为什么会多出两个灰阶
+
+黑白刷新用的是 OTP 里的 2 张 LUT（黑←白、白←黑）。四灰阶需要 5 张：
+
+```
+LUT0 = VCOM 波形
+LUT1 = 目标白     (pixel 11)
+LUT2 = 目标浅灰   (pixel 10)
+LUT3 = 目标深灰   (pixel 01)
+LUT4 = 目标黑     (pixel 00)
+```
+
+灰阶靠「脉冲宽度/次数」控制带电粒子停在中间位置，所以这 5 张 LUT 必须来自实测调优，不能算出来。下发方式：
+
+```
+0x32  <- 227 字节（LUT0..LUT4 主体 + 收尾）
+0x3F  <- 1 字节  （LUT end option）
+0x03  <- VGH
+0x04  <- VSH1, VSH2, VSL
+0x2C  <- VCOM
+合计 233 字节 = ZECTRIX_EPD_4GRAY_LUT_BYTES
+```
+
+### 3.3 命令序列（`zectrix_epd_refresh_full_4gray()` 内部）
+
+```
+HW RESET → busy
+0x12                         软复位（把 OTP 波形清掉）
+0x21 00 00                   更新控制：正常
+0x3C 03                      边框由 LUT 驱动
+0x0C 8B 9C A4 0F             booster 软启动
+0x32 ... 0x3F 0x03 0x04 0x2C 下发四灰阶波形
+0x11 03 / 0x44 / 0x45 / 0x4E / 0x4F    RAM 全屏窗口
+0x24 <300 行 × 50B>          bit0 平面
+0x26 <300 行 × 50B>          bit1 平面
+0x22 CF → 0x20 → busy        四灰阶主激活
+```
+
+回到黑白时不需要手动还原因子：`zectrix_epd_refresh_full_1bpp()` 检测到当前模式是 `kGray4` 会先重跑 `InitUc8176Bw()`（含 `0x12` 软复位），OTP 波形自动回载。
+
+---
+
+## 4. 代码改动清单
+
+| 文件 | 改动 |
+|---|---|
+| `components/zectrix_epd/include/zectrix_epd.h` | 新增 `zectrix_epd_controller_t`、`zectrix_epd_gray4_level_t`、`ZECTRIX_EPD_4GRAY_FRAME_BYTES`(30000)、`ZECTRIX_EPD_4GRAY_LUT_BYTES`(233)；新增 `zectrix_epd_get_config()`、`zectrix_epd_supports_gray4()`、`zectrix_epd_refresh_full_4gray()`、`zectrix_epd_set_gray4_lut()`。 |
+| `components/zectrix_epd/zectrix_epd.cc` | 控制器分派（`InitSsd1683` / `InitUc8176Bw` / `InitUc8176Gray4`）；模式状态机 `PanelMode`；`WriteGray4Plane()` 位平面展开；四灰阶 LUT 与 `UpdateGray4()`（`0x22=0xCF`）；UC8176 partial（`0x22=0xFF`）与「每 10 次 partial 强制一次 global」；电源关断沿用 `0x22=0x83`。 |
+| `components/zectrix_gray4/` | 新组件：`ZectrixGray4Canvas`（2bpp 画布 + 4×4 Bayer 抖动）、5 个测试场景、`zectrix_gray4_render()`。 |
+| `main/app_main.cc` | 主菜单新增 `4-GRAY LAB`（第 3 项），子菜单 5 个场景 + RUN ALL；控制器按 Kconfig 选择。 |
+| `main/Kconfig.projbuild` | `ZECTRIX_EPD_PANEL_SSD1683`（默认）/ `ZECTRIX_EPD_PANEL_UC8176`。 |
+| `THIRD_PARTY_NOTICES.md` | 记录 Waveshare 四灰阶波形表的 MIT 来源。 |
+
+### API 用法
+
+```c
+zectrix_epd_config_t config;
+zectrix_epd_get_config(ZECTRIX_EPD_CONTROLLER_UC8176, &config);
+zectrix_epd_handle_t epd;
+zectrix_epd_new(&config, &epd);
+
+zectrix_epd_power_on(epd);
+zectrix_epd_refresh_full_4gray(epd, frame_2bpp, 30000);  // 400x300, 4px/byte
+zectrix_epd_power_off(epd);
+```
+
+---
+
+## 5. 怎么跑
+
+```bash
+# 1. 选新屏控制器（二选一）
+#    a) menuconfig: ZECTRIX EPD demo -> 4.2-inch panel controller -> SE8340 / UC8176
+#    b) 或直接往 sdkconfig.defaults / sdkconfig 里加一行：
+CONFIG_ZECTRIX_EPD_PANEL_UC8176=y
+
+# 2. 编译烧写（本机已装 ESP-IDF v5.5.4）
+idf.py build flash monitor
+```
+
+菜单路径：`主菜单 → 4-GRAY LAB (2BPP)`。
+
+每个场景刷完**画面留在屏上**，耗时和结果打到串口（不覆盖画面，方便肉眼判读）：
+
+```
+I (12345) gray4_test: scene ALIGNMENT -> 4-level refresh finished in 4213 ms
+```
+
+---
+
+## 6. 测试场景与判读标准
+
+| # | 场景 | 屏幕上是什么 | 判读 |
+|---|---|---|---|
+| 0 | **ALIGNMENT** | 双线边框、四角 36×36 黑方块、对角线、中心十字、`TOP`/`BOTTOM`/`L`/`R`、50% 棋盘、四级小色块 | **先跑这个**。`TOP` 必须在上、`L` 必须在左（否则扫描方向/镜像错）；四角方块必须实心（位序错会变成竖条）；棋盘必须是 1px 交错（位序错会变成 4px 竖条） |
+| 1 | **LEVEL BARS** | 4 条 54px 高的纯色横条 `L0..L3` + 右侧反向参照块 | 四条必须能一眼区分；`L3` 与纸白一致、`L0` 不发灰。相邻两级若几乎同色 → 波形幅度不够 |
+| 2 | **RAMP + DITHER** | 上半 4 列纯灰阶（各带 2px 竖线），下半 8 列 Bayer 抖动中间色 | 竖线在四个底色上都必须连续不断（断线 = 行对齐错）；下半 8 级应呈现接近线性的亮度阶梯 |
+| 3 | **TEXT** | 同一行字在 L0/L1/L2/L3（L3 反白），再各两段正文 | `L1` 正文可读 = 波形可用；`L2` 边缘发糊属正常，若整行发虚说明脉冲不足 |
+| 4 | **GHOSTING** | 1px 黑白棋盘带 + 「PRIOR IMAGE RESIDUE?」+ 四条灰阶 | 先用 `RUN ALL` 连刷（每幅停 2.5 s），观察后一幅里有没有前一幅的轮廓残留 |
+| — | **RUN ALL** | 依次连刷 0→4 | 同时看残影 + 总耗时 |
+
+---
+
+## 7. 已知风险与待办
+
+| 级别 | 项 | 说明 / 处理 |
+|---|---|---|
+| **高** | 波形不是本屏调优值 | 现用 Waveshare 400×300 UC8176 公开波形。若出现「灰阶层次少」「某级偏黑/偏白」「残影重」，需向清越索取该型号 **4 灰阶 LUT 表**，用 `zectrix_epd_set_gray4_lut()` 直接替换。 |
+| **高** | `0x32` 是否被 SE8340 接受 | 规格书 9.3 只写「Refer to SE8340 IC Specification」，没给 LUT 细节。若 `ALIGNMENT` 场景整屏无变化/全白，说明 LUT 没被接受 —— 此时先确认 `0x32` 可用（示波器看 SDA 有 233 字节数据），再找原厂要 SE8340 datasheet。 |
+| 中 | 温度补偿 | 四灰阶对温度敏感，规格书只给出 0~50 °C 工作范围；四灰阶 LUT 里没有温度分支，低温/高温灰阶会漂。SE8340 支持 I²C 主口读外部温度传感器（规格书 8.x「I2C Signal Master Interface to read external temperature sensor」），后续可按温度切换多套 LUT。 |
+| 中 | Booster 参数 | `0x0C=8B 9C A4 0F` 是参考值，对应 VGH/VSH/VSL 档位。若对比度不足，先调这里再调 LUT。 |
+| 低 | Partial 次数限制 | 规格书注 4：每 10 次 partial 必须做 1 次 global。已在驱动里强制（`kUc8176PartialLimit`）。 |
+| 低 | 深度睡眠 | 目前电源关断只用 `0x22=0x83`，standby 约 40 µA（规格书 8.1）。要压到 2 µA 需补 `0x07 0xA5` 深睡命令，**未实测，故未合入**。 |
+| 低 | 画面方向 | 若 `ALIGNMENT` 显示上下翻转，把 `SetRamArea()` 里 `0x11` 改 `0x01` 并把 `0x45`/`0x4F` 的 Y 起点改成 `kHeight-1`、终点 `0`。 |
+| 低 | SPI 时钟 | 现用 10 MHz，30 KB 传输约 24 ms，相对秒级波形时间可忽略；UC8176 上限 20 MHz，暂不动。 |
+
+### 验收指标建议
+
+- **客观**：分光计（Eye-One / i1Pro）测 4 级 L*：白 ≥ 70、黑 ≤ 25、级间 ΔL* ≥ 8，黑白反射比 ≥ 8:1（规格书 8.3 只保证 8:1 对比度，四灰阶会略降）。
+- **主观**：`ALIGNMENT` 无镜像/断行；`RAMP` 下半 8 级肉眼可分辨 6 级以上；`RUN ALL` 后残影在 1 m 观察距离不可辨。
+
+---
+
+## 8. 一句话总结
+
+屏是 UC8176 系命令集 + 400×300 双 bank RAM，四灰阶的**代码路径已经完全打通并编译通过**；
+剩下的唯一变量是「波形表」——先用内置波形点亮验证通道，再拿原厂 LUT 换上去做画质收尾。

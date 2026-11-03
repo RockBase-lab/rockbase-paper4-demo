@@ -57,6 +57,48 @@ count, never the 15,000-byte full-frame size. See
 [EPD troubleshooting and fault record](EPD_TROUBLESHOOTING.md) for the
 controller RAM model, log interpretation and regression checklist.
 
+## Controller selection
+
+Two 400x300 controllers share the same wiring on the NM-EPD-420 board:
+
+| Value | Panel | Mode |
+| --- | --- | --- |
+| `ZECTRIX_EPD_CONTROLLER_SSD1683` | Good Display GYE042A87 (default) | black/white |
+| `ZECTRIX_EPD_CONTROLLER_UC8176` | Qingyue KEGM042001M05 (SE8340) | black/white + 4-level |
+
+```c
+zectrix_epd_config_t config;
+zectrix_epd_get_config(ZECTRIX_EPD_CONTROLLER_UC8176, &config);
+```
+
+`zectrix_epd_get_default_config()` keeps returning the SSD1683 configuration so
+existing boards are unaffected. `zectrix_epd_supports_gray4()` reports whether
+the configured controller can render four levels.
+
+## Full 4-level (2bpp) refresh
+
+```c
+uint8_t frame[ZECTRIX_EPD_4GRAY_FRAME_BYTES];
+memset(frame, 0xFF, sizeof(frame));  // White
+ESP_ERROR_CHECK(zectrix_epd_refresh_full_4gray(epd, frame, sizeof(frame)));
+```
+
+Format: 400 x 300, row-major, four pixels per byte, MSB is the leftmost pixel.
+Each 2-bit field is `00` black, `01` dark gray, `10` light gray, `11` white.
+The buffer must be exactly 30,000 bytes.
+
+Only the UC8176 class controller supports this; anything else returns
+`ESP_ERR_NOT_SUPPORTED`. The panel OTP only stores a black/white waveform, so
+the driver uploads a 233-byte 4-level LUT to register `0x32` before refreshing
+and activates with `0x22 = 0xCF`. A 4-level refresh invalidates the 1bpp
+partial baseline and the driver re-initialises black/white mode on the next
+1bpp refresh.
+
+`zectrix_epd_set_gray4_lut()` replaces the built-in waveform. Use it when the
+panel vendor supplies a waveform tuned for their film; see
+[4gray-se8340.md](4gray-se8340.md) for the blob layout and the measurement
+checklist.
+
 ## Error handling
 
 The API returns standard `esp_err_t` values. Common errors include

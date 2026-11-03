@@ -17,6 +17,7 @@
 #include "zectrix_board.h"
 #include "zectrix_demo_ui.h"
 #include "zectrix_epd.h"
+#include "zectrix_gray4_test.h"
 #include "zectrix_self_test.h"
 
 extern "C" {
@@ -73,7 +74,12 @@ public:
         }
 
         zectrix_epd_config_t config = {};
-        zectrix_epd_get_default_config(&config);
+#if defined(CONFIG_ZECTRIX_EPD_PANEL_UC8176)
+        // KEGM042001M05 / SE8340 panel: UC8176-V2 command set, 4-level capable.
+        zectrix_epd_get_config(ZECTRIX_EPD_CONTROLLER_UC8176, &config);
+#else
+        zectrix_epd_get_config(ZECTRIX_EPD_CONTROLLER_SSD1683, &config);
+#endif
         err = zectrix_epd_new(&config, &epd_);
         if (err != ESP_OK) {
             ESP_LOGE(kTag, "EPD initialization failed: %s", esp_err_to_name(err));
@@ -154,8 +160,8 @@ private:
 
     ControlResult RunHome() {
         static constexpr const char* kItems[] = {
-            "AUTO SHOWCASE", "DISPLAY GALLERY", "HARDWARE TESTS",
-            "DEVICE INFO", "ABOUT & LICENSE"};
+            "AUTO SHOWCASE", "DISPLAY GALLERY", "4-GRAY LAB",
+            "HARDWARE TESTS", "DEVICE INFO", "ABOUT & LICENSE"};
         size_t selected = 0;
         while (true) {
             const ControlResult menu = RunMenu(
@@ -180,12 +186,15 @@ private:
                 const ControlResult result = RunDisplayGallery();
                 if (result == ControlResult::kShutdown) return result;
             } else if (selected == 2) {
-                const ControlResult result = RunHardwareTests();
+                const ControlResult result = RunGray4Lab();
                 if (result == ControlResult::kShutdown) return result;
             } else if (selected == 3) {
-                const ControlResult result = RunDeviceInfo();
+                const ControlResult result = RunHardwareTests();
                 if (result == ControlResult::kShutdown) return result;
             } else if (selected == 4) {
+                const ControlResult result = RunDeviceInfo();
+                if (result == ControlResult::kShutdown) return result;
+            } else if (selected == 5) {
                 ESP_ERROR_CHECK(ui_.ShowAbout());
                 const ControlResult result = Wait(portMAX_DELAY, false);
                 if (result == ControlResult::kShutdown) return result;
@@ -352,6 +361,58 @@ private:
                     break;
                 }
             }
+        }
+    }
+
+    // Show one 4-level test scene. The image stays on the panel while we
+    // wait, so the timing printout goes to the console instead of the screen.
+    ControlResult RunGray4Scene(size_t index, TickType_t hold) {
+        int64_t elapsed_ms = 0;
+        const esp_err_t err = zectrix_gray4_render(
+            epd_, static_cast<zectrix_gray4_scene_t>(index), &elapsed_ms);
+        ESP_LOGI(kTag, "4-level scene %s finished in %lld ms: %s",
+                 zectrix_gray4_scene_name(
+                     static_cast<zectrix_gray4_scene_t>(index)),
+                 static_cast<long long>(elapsed_ms), esp_err_to_name(err));
+        if (err != ESP_OK) {
+            // Leave a readable message on the 1bpp UI path instead of a stale
+            // half-drawn 4-level frame.
+            ESP_ERROR_CHECK(ui_.ShowSceneInfo(
+                zectrix_gray4_scene_name(
+                    static_cast<zectrix_gray4_scene_t>(index)),
+                "FULL / 4-LEVEL", "2BPP GRAY4",
+                ZECTRIX_EPD_4GRAY_FRAME_BYTES, elapsed_ms, err));
+            return Wait(pdMS_TO_TICKS(2500), true);
+        }
+        return Wait(hold, true);
+    }
+
+    ControlResult RunGray4Lab() {
+        constexpr size_t kSceneCount =
+            static_cast<size_t>(ZECTRIX_GRAY4_SCENE_COUNT);
+        static constexpr const char* kItems[] = {
+            "ALIGNMENT", "LEVEL BARS", "RAMP + DITHER", "TEXT", "GHOSTING",
+            "RUN ALL"};
+        size_t selected = 0;
+        while (true) {
+            const ControlResult menu = RunMenu(
+                "4-GRAY LAB (2BPP)", kItems, std::size(kItems),
+                "UP/DOWN Move  OK Run  Hold OK Back", &selected);
+            if (menu == ControlResult::kShutdown) return menu;
+            if (menu == ControlResult::kBack) return menu;
+            if (selected == kSceneCount) {
+                // Back-to-back scenes: the previous image is the best check
+                // for residue on the new waveform.
+                for (size_t scene = 0; scene < kSceneCount; ++scene) {
+                    const ControlResult result =
+                        RunGray4Scene(scene, pdMS_TO_TICKS(2500));
+                    if (result == ControlResult::kShutdown) return result;
+                    if (result == ControlResult::kBack) break;
+                }
+                continue;
+            }
+            const ControlResult result = RunGray4Scene(selected, portMAX_DELAY);
+            if (result == ControlResult::kShutdown) return result;
         }
     }
 
