@@ -191,6 +191,7 @@ struct zectrix_epd_t {
     PanelMode mode = PanelMode::kNone;
     int partial_since_full = 0;
 #if ZECTRIX_EPD_UC8176_ENABLED
+    uint16_t partial_refresh_limit = kUc8176PartialLimit;
     std::array<uint8_t, ZECTRIX_EPD_4GRAY_LUT_BYTES> gray4_lut = {};
 #endif
 
@@ -833,6 +834,20 @@ extern "C" esp_err_t zectrix_epd_refresh_full_1bpp(zectrix_epd_handle_t handle,
     return handle->RefreshFullLocked(framebuffer, framebuffer_size);
 }
 
+extern "C" esp_err_t zectrix_epd_set_partial_refresh_limit(
+    zectrix_epd_handle_t handle, uint16_t limit) {
+    if (handle == nullptr || limit > 16) return ESP_ERR_INVALID_ARG;
+#if ZECTRIX_EPD_UC8176_ENABLED
+    if (!handle->IsUc8176()) return ESP_ERR_NOT_SUPPORTED;
+    MutexGuard guard(handle->mutex);
+    if (!guard.locked()) return ESP_FAIL;
+    handle->partial_refresh_limit = limit == 0 ? kUc8176PartialLimit : limit;
+    return ESP_OK;
+#else
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
+}
+
 extern "C" esp_err_t zectrix_epd_refresh_partial_1bpp(
     zectrix_epd_handle_t handle, const zectrix_epd_rect_t* rect,
     const uint8_t* pixels, size_t pixels_size) {
@@ -852,9 +867,10 @@ extern "C" esp_err_t zectrix_epd_refresh_partial_1bpp(
         return ESP_ERR_INVALID_STATE;
     }
 #if ZECTRIX_EPD_UC8176_ENABLED
-    // The KEGM042001M05 datasheet requires a global update every 10 partial
-    // updates; the shadow frame is up to date, so replay it as a full refresh.
-    if (handle->IsUc8176() && handle->partial_since_full >= kUc8176PartialLimit) {
+    // Default: one global update after 10 partials. Cadence tests can request
+    // up to 16 without changing other scenes' default policy.
+    if (handle->IsUc8176() &&
+        handle->partial_since_full >= handle->partial_refresh_limit) {
         return handle->RefreshFullLocked(handle->shadow, ZECTRIX_EPD_1BPP_FRAME_BYTES);
     }
 #endif

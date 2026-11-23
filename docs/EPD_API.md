@@ -59,6 +59,14 @@ controller RAM model, log interpretation and regression checklist.
 
 ## Controller selection
 
+For UC8176 refresh-cadence testing,
+`zectrix_epd_set_partial_refresh_limit(epd, 16)` temporarily allows up to 16
+consecutive partial updates. Values 1..16 are accepted; 0 restores the default
+of 10. This does not reset the partial counter. Restore the default when the
+test ends, including on cancellation or refresh error. SSD1683 returns
+`ESP_ERR_NOT_SUPPORTED`. The RockBase Demo uses this override for its 16
+updates after the initial full refresh, including the final brand frame.
+
 Two 400x300 controllers share the same wiring on the NM-EPD-420 board:
 
 | Value | Panel | Mode |

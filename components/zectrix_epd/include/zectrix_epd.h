@@ -147,6 +147,14 @@ esp_err_t zectrix_epd_refresh_partial_1bpp(zectrix_epd_handle_t handle,
                                            size_t pixels_size);
 
 /**
+ * UC8176 refresh-cadence test override: 1..16 consecutive partial updates.
+ * Pass 0 to restore the datasheet default of 10. Does not reset the counter.
+ * SSD1683 returns ESP_ERR_NOT_SUPPORTED. Restore the default after testing.
+ */
+esp_err_t zectrix_epd_set_partial_refresh_limit(zectrix_epd_handle_t handle,
+                                                uint16_t limit);
+
+/**
  * Full-screen 4-level refresh (2bpp).
  *
  * Format: 400x300, row-major, 4 pixels per byte, MSB is the leftmost pixel.

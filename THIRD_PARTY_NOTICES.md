@@ -38,6 +38,13 @@ under the project MIT License by Zectrix Lab.
 
 ## Product and brand references
 
+The RockBase Demo assets (`main/assets/rockbase_demo.bin` and its PNG preview)
+were prepared for this demonstration from the project owner's supplied
+`rock_demo_4x3.mp4` reference and RockBase IoT brand artwork. Their provenance
+and conversion procedure are recorded in `docs/rockbase-demo.md`. Brand artwork
+and names remain subject to their owners' rights; this notice grants no
+additional trademark rights or separate license to the supplied source video.
+
 RockBase-iot, NM-EPD-420-BW and links to the RockBase-iot repository are used
 only to identify the target hardware and its public reference material. They
 do not transfer copyright between Zectrix Lab and RockBase-IoT, grant trademark

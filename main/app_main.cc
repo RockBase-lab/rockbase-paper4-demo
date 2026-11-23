@@ -35,6 +35,10 @@ extern const uint8_t kFootprintAnimationStart[]
     asm("_binary_footprint_animation_bin_start");
 extern const uint8_t kFootprintAnimationEnd[]
     asm("_binary_footprint_animation_bin_end");
+extern const uint8_t kRockBaseAnimationStart[]
+    asm("_binary_rockbase_demo_bin_start");
+extern const uint8_t kRockBaseAnimationEnd[]
+    asm("_binary_rockbase_demo_bin_end");
 }
 
 namespace {
@@ -44,6 +48,11 @@ constexpr uint8_t kFootprintMagic[] = {'Z', 'F', 'P', '1'};
 constexpr size_t kAnimationHeaderSize = 8;
 constexpr size_t kStepHeaderSize = 12;
 constexpr TickType_t kHomeIdleTimeout = pdMS_TO_TICKS(15000);
+constexpr uint8_t kRockBaseMagic[] = {'Z', 'R', 'B', '1'};
+constexpr size_t kRockBaseHeaderSize = 12;
+constexpr size_t kRockBaseFrameSize = 2 + ZECTRIX_EPD_1BPP_FRAME_BYTES;
+constexpr size_t kDisplaySceneCount = 3;
+constexpr uint16_t kRockBasePartialRefreshLimit = 16;
 
 enum class ControlResult {
     kContinue,
@@ -319,9 +328,91 @@ private:
         return result;
     }
 
+    SceneResult RunRockBase() {
+        SceneResult result;
+        const size_t size = static_cast<size_t>(
+            kRockBaseAnimationEnd - kRockBaseAnimationStart);
+        if (size < kRockBaseHeaderSize ||
+            std::memcmp(kRockBaseAnimationStart, kRockBaseMagic,
+                        sizeof(kRockBaseMagic)) != 0 ||
+            ReadLe16(kRockBaseAnimationStart + 4) != ZECTRIX_EPD_PANEL_WIDTH ||
+            ReadLe16(kRockBaseAnimationStart + 6) != ZECTRIX_EPD_PANEL_HEIGHT ||
+            ReadLe16(kRockBaseAnimationStart + 10) != 0) {
+            result.error = ESP_ERR_INVALID_SIZE;
+            return result;
+        }
+        const uint16_t count = ReadLe16(kRockBaseAnimationStart + 8);
+        if (count == 0 || size != kRockBaseHeaderSize + count * kRockBaseFrameSize) {
+            result.error = ESP_ERR_INVALID_SIZE;
+            return result;
+        }
+        for (uint16_t index = 0; index < count; ++index) {
+            if (ReadLe16(kRockBaseAnimationStart + kRockBaseHeaderSize +
+                         index * kRockBaseFrameSize) == 0) {
+                result.error = ESP_ERR_INVALID_ARG;
+                return result;
+            }
+        }
+
+        const zectrix_epd_rect_t rect = {
+            0, 0, ZECTRIX_EPD_PANEL_WIDTH, ZECTRIX_EPD_PANEL_HEIGHT};
+        const int64_t start = esp_timer_get_time();
+#if ZECTRIX_EPD_UC8176_ENABLED
+        result.error = zectrix_epd_set_partial_refresh_limit(
+            epd_, kRockBasePartialRefreshLimit);
+#endif
+        if (result.error == ESP_OK) result.error = zectrix_epd_power_on(epd_);
+        size_t partial_count = 0;
+        for (uint16_t index = 0;
+             index < count && result.error == ESP_OK &&
+             result.control == ControlResult::kContinue; ++index) {
+            const uint8_t* frame = kRockBaseAnimationStart +
+                kRockBaseHeaderSize + index * kRockBaseFrameSize;
+            const uint16_t duration_ms = ReadLe16(frame);
+            const uint8_t* pixels = frame + 2;
+            const bool full = index == 0 ||
+                (ZECTRIX_EPD_UC8176_ENABLED &&
+                 partial_count >= kRockBasePartialRefreshLimit);
+            const int64_t frame_start = esp_timer_get_time();
+            if (full) {
+                result.error = zectrix_epd_refresh_full_1bpp(
+                    epd_, pixels, ZECTRIX_EPD_1BPP_FRAME_BYTES);
+                partial_count = 0;
+            } else {
+                result.error = zectrix_epd_refresh_partial_1bpp(
+                    epd_, &rect, pixels, ZECTRIX_EPD_1BPP_FRAME_BYTES);
+                ++partial_count;
+            }
+            const int64_t refresh_ms =
+                (esp_timer_get_time() - frame_start) / 1000;
+            ESP_LOGI(kTag, "RockBase frame %u/%u %s: refresh=%lld ms, target=%u ms: %s",
+                     static_cast<unsigned>(index + 1),
+                     static_cast<unsigned>(count), full ? "FULL" : "PARTIAL",
+                     static_cast<long long>(refresh_ms),
+                     static_cast<unsigned>(duration_ms),
+                     esp_err_to_name(result.error));
+            if (result.error == ESP_OK) {
+                const int64_t remaining_ms = index + 1 == count
+                    ? duration_ms
+                    : std::max<int64_t>(0, duration_ms - refresh_ms);
+                result.control = Wait(std::max<TickType_t>(
+                    1, pdMS_TO_TICKS(remaining_ms)), true);
+            }
+        }
+        const esp_err_t off = zectrix_epd_power_off(epd_);
+        if (result.error == ESP_OK) result.error = off;
+#if ZECTRIX_EPD_UC8176_ENABLED
+        const esp_err_t restored = zectrix_epd_set_partial_refresh_limit(epd_, 0);
+        if (result.error == ESP_OK) result.error = restored;
+#endif
+        result.elapsed_ms = (esp_timer_get_time() - start) / 1000;
+        return result;
+    }
+
     SceneResult RunScene(size_t scene) {
         ESP_LOGI(kTag, "running display scene %u", static_cast<unsigned>(scene));
         if (scene == 0) return RunLighthouse();
+        if (scene == 2) return RunRockBase();
         return RunFootprints();
     }
 
@@ -344,13 +435,14 @@ private:
     ControlResult RunDisplayGallery() {
         static constexpr const char* kItems[] = {
             "FULL REFRESH / 1BPP", "PARTIAL / FOOTPRINTS",
+            "ROCKBASE DEMO / PARTIAL",
             "RUN ALL SCENES"};
         static constexpr const char* kTitles[] = {
-            "LIGHTHOUSE", "FOOTPRINTS"};
+            "LIGHTHOUSE", "FOOTPRINTS", "ROCKBASE DEMO"};
         static constexpr const char* kModes[] = {
-            "FULL", "PARTIAL"};
+            "FULL", "PARTIAL", "PARTIAL"};
         static constexpr const char* kFormats[] = {
-            "1BPP B/W", "1BPP B/W"};
+            "1BPP B/W", "1BPP B/W", "1BPP B/W"};
         size_t selected = 0;
         while (true) {
             const ControlResult menu = RunMenu(
@@ -360,8 +452,8 @@ private:
             if (menu == ControlResult::kBack) {
                 return ControlResult::kBack;
             }
-            if (selected == 2) {
-                for (size_t scene = 0; scene < 2; ++scene) {
+            if (selected == kDisplaySceneCount) {
+                for (size_t scene = 0; scene < kDisplaySceneCount; ++scene) {
                     const SceneResult result = RunScene(scene);
                     if (result.control == ControlResult::kShutdown) return result.control;
                     if (result.control == ControlResult::kBack) break;
@@ -370,6 +462,7 @@ private:
             }
             const SceneResult result = RunScene(selected);
             if (result.control == ControlResult::kShutdown) return result.control;
+            if (selected == 2 && result.control == ControlResult::kBack) continue;
             ESP_ERROR_CHECK(ui_.ShowSceneInfo(
                 kTitles[selected], kModes[selected], kFormats[selected],
                 ZECTRIX_EPD_1BPP_FRAME_BYTES,

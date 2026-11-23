@@ -21,4 +21,5 @@ idf_component_register(SRCS "app_main.cc"
                        EMBED_FILES
                        "assets/lighthouse_400x300_1bpp.bin"
                        "assets/snow_path_400x300_1bpp.bin"
-                       "assets/footprint_animation.bin")
+                       "assets/footprint_animation.bin"
+                       "assets/rockbase_demo.bin")

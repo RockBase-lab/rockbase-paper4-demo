@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "esp_app_desc.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 
@@ -304,13 +305,17 @@ esp_err_t ZectrixDemoUi::ShowDeviceInfo(
 esp_err_t ZectrixDemoUi::ShowAbout() {
     DrawFrame("ABOUT", "Hold OK Back   Hold DOWN Power Off");
     canvas_.TextCentered(54, "NM-EPD-420-BW SHOWCASE", 1);
-    canvas_.TextCentered(88, "OPEN-SOURCE DEMONSTRATION", 1);
-    canvas_.Line(44, 118, 355, 118);
+    canvas_.TextCentered(80, "OPEN-SOURCE DEMONSTRATION", 1);
+    char version[48];
+    std::snprintf(version, sizeof(version), "VERSION %s",
+                  esp_app_get_description()->version);
+    canvas_.TextCentered(100, version, 1);
+    canvas_.Line(44, 124, 355, 124);
     canvas_.TextCentered(138, "COPYRIGHT (C) 2026", 1);
     canvas_.TextCentered(158, "ZECTRIX LAB", 1);
     canvas_.TextCentered(178, "ROCKBASE-IOT CONTRIBUTIONS", 1);
     canvas_.TextCentered(210, "MIT LICENSE", 1);
-    canvas_.TextCentered(238, "github.com/RockBase-iot/NM-EPD-420", 1);
+    canvas_.TextCentered(238, "github.com/RockBase-lab/NM-EPD-420", 1);
     return RefreshFull();
 }
 

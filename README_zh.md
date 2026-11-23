@@ -14,13 +14,13 @@
 > 本项目仅适用于 RockBase-iot NM-EPD-420-BW。烧录本 Demo
 > 会替换连接设备上现有的固件，执行烧录命令前请确认设备型号和准确串口。
 
-![脚印局刷动画预览](main/assets/snow_path_footprints_preview.png)
+![RockBase Demo animation preview](main/assets/rockbase_demo.png)
 
 ## 项目亮点
 
 - 400 × 300 GYE042A87 黑白墨水屏与 SSD1683 控制器
 - 1bpp 全刷与 SSD1683 差分局刷
-- 灯塔和六步脚印动画展示
+- 灯塔、六步脚印和 RockBase 晶石局刷动画展示
 - Wi-Fi RF、扬声器/麦克风回环、电池和双按键自检
 - Flash、PSRAM、MAC 地址、外设与电源状态设备信息页
 - 内置 TRMNL16 ASCII 点阵字库，无运行时字体或文件系统依赖
@@ -68,7 +68,9 @@ USER 和 BOOT 均为低电平有效。GPIO3 为电池 ADC，GPIO43 为 ADC 使�
 ## 展示内容
 
 - 自动展示：依次运行 1bpp 全刷灯塔和 1bpp 局刷六步脚印。
-- 显示图库：可单独运行两个刷新场景并查看格式、数据量、耗时和返回值。
+- 显示图库：可单独运行灯塔、脚印和 `ROCKBASE DEMO / PARTIAL` 三个场景；
+  `RUN ALL SCENES` 依次播放全部三个场景。RockBase 动画为 400×300 纯黑白，
+  目标帧间隔 600ms，品牌落版停留 3.6 秒，串口逐帧记录刷新耗时。
 - 硬件测试：Wi-Fi RF、扬声器/麦克风声学回环、电池和双按键。
 - 设备信息：Flash、PSRAM、MAC、板卡型号和电池电压。
 - 关于页面：RockBase-iot 与 MIT License 信息。
@@ -77,6 +79,8 @@ USER 和 BOOT 均为低电平有效。GPIO3 为电池 ADC，GPIO43 为 ADC 使�
   代码都不进固件，见 [docs/4gray-se8340.md](docs/4gray-se8340.md) 第 10 节。
 
 菜单局刷累计到一定次数后自动做全刷，控制 UI 残影。
+RockBase 动画的素材、播放节奏、全刷维护和实机验收步骤见
+[docs/rockbase-demo.md](docs/rockbase-demo.md)。
 
 ## 量产配置
 
