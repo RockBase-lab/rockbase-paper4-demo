@@ -14,13 +14,13 @@
 > 本项目仅适用于 RockBase-iot NM-EPD-420-BW。烧录本 Demo
 > 会替换连接设备上现有的固件，执行烧录命令前请确认设备型号和准确串口。
 
-![脚印局刷动画预览](main/assets/snow_path_footprints_preview.png)
+![RockBase Demo animation preview](main/assets/rockbase_demo.png)
 
 ## 项目亮点
 
 - 400 × 300 GYE042A87 黑白墨水屏与 SSD1683 控制器
 - 1bpp 全刷与 SSD1683 差分局刷
-- 灯塔和六步脚印动画展示
+- 灯塔、六步脚印和 RockBase 晶石局刷动画展示
 - Wi-Fi RF、扬声器/麦克风回环、电池和双按键自检
 - Flash、PSRAM、MAC 地址、外设与电源状态设备信息页
 - 内置 TRMNL16 ASCII 点阵字库，无运行时字体或文件系统依赖
@@ -44,9 +44,10 @@ idf.py -p /dev/ttyACM0 flash monitor
 ## 目录结构
 
 ```text
-components/zectrix_epd/       SSD1683 墨水屏公开驱动
+components/zectrix_epd/       SSD1683 / UC8176 墨水屏公开驱动
 components/zectrix_board/     NM-EPD-420-BW 引脚与外设适配层
 components/zectrix_demo_ui/   画布、点阵字库与英文演示 UI
+components/zectrix_gray4/     四灰阶画布与测试场景（仅 UC8176 配置编译）
 components/zectrix_self_test/ 硬件自检实现
 main/assets/                  内嵌显示素材
 tools/                        图片、动画与字库转换工具
@@ -67,12 +68,19 @@ USER 和 BOOT 均为低电平有效。GPIO3 为电池 ADC，GPIO43 为 ADC 使�
 ## 展示内容
 
 - 自动展示：依次运行 1bpp 全刷灯塔和 1bpp 局刷六步脚印。
-- 显示图库：可单独运行两个刷新场景并查看格式、数据量、耗时和返回值。
+- 显示图库：可单独运行灯塔、脚印和 `ROCKBASE DEMO / PARTIAL` 三个场景；
+  `RUN ALL SCENES` 依次播放全部三个场景。RockBase 动画为 400×300 纯黑白，
+  目标帧间隔 600ms，品牌落版停留 3.6 秒，串口逐帧记录刷新耗时。
 - 硬件测试：Wi-Fi RF、扬声器/麦克风声学回环、电池和双按键。
 - 设备信息：Flash、PSRAM、MAC、板卡型号和电池电压。
 - 关于页面：RockBase-iot 与 MIT License 信息。
+- 四灰阶实验室：黑板/深灰/浅灰/白 2bpp 全刷，含对位、色阶、抖动、文字和残影五个测试场景。
+  **只在选择 SE8340 / UC8176 面板时编译**；默认 SSD1683 配置下该菜单项与整条四灰阶
+  代码都不进固件，见 [docs/4gray-se8340.md](docs/4gray-se8340.md) 第 10 节。
 
 菜单局刷累计到一定次数后自动做全刷，控制 UI 残影。
+RockBase 动画的素材、播放节奏、全刷维护和实机验收步骤见
+[docs/rockbase-demo.md](docs/rockbase-demo.md)。
 
 ## 量产配置
 
@@ -89,7 +97,8 @@ Copyright (c) 2026。NM-EPD-420-BW 适配版本采用 [MIT License](LICENSE) 发
 硬件，不表示任一方认可另一方。EPD 集成接口见
 [docs/EPD_API.md](docs/EPD_API.md)，硬件引脚见
 [docs/HARDWARE.md](docs/HARDWARE.md)，测试判定见
-[docs/TEST_CRITERIA.md](docs/TEST_CRITERIA.md)。
+[docs/TEST_CRITERIA.md](docs/TEST_CRITERIA.md)。四灰阶实现见
+[docs/4gray-se8340.md](docs/4gray-se8340.md)。
 欢迎参与改进，提交前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 官方链接

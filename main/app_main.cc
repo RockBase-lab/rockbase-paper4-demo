@@ -17,6 +17,9 @@
 #include "zectrix_board.h"
 #include "zectrix_demo_ui.h"
 #include "zectrix_epd.h"
+#if ZECTRIX_EPD_GRAY4_ENABLED
+#include "zectrix_gray4_test.h"
+#endif
 #include "zectrix_self_test.h"
 
 extern "C" {
@@ -32,6 +35,10 @@ extern const uint8_t kFootprintAnimationStart[]
     asm("_binary_footprint_animation_bin_start");
 extern const uint8_t kFootprintAnimationEnd[]
     asm("_binary_footprint_animation_bin_end");
+extern const uint8_t kRockBaseAnimationStart[]
+    asm("_binary_rockbase_demo_bin_start");
+extern const uint8_t kRockBaseAnimationEnd[]
+    asm("_binary_rockbase_demo_bin_end");
 }
 
 namespace {
@@ -41,6 +48,11 @@ constexpr uint8_t kFootprintMagic[] = {'Z', 'F', 'P', '1'};
 constexpr size_t kAnimationHeaderSize = 8;
 constexpr size_t kStepHeaderSize = 12;
 constexpr TickType_t kHomeIdleTimeout = pdMS_TO_TICKS(15000);
+constexpr uint8_t kRockBaseMagic[] = {'Z', 'R', 'B', '1'};
+constexpr size_t kRockBaseHeaderSize = 12;
+constexpr size_t kRockBaseFrameSize = 2 + ZECTRIX_EPD_1BPP_FRAME_BYTES;
+constexpr size_t kDisplaySceneCount = 3;
+constexpr uint16_t kRockBasePartialRefreshLimit = 16;
 
 enum class ControlResult {
     kContinue,
@@ -73,7 +85,12 @@ public:
         }
 
         zectrix_epd_config_t config = {};
-        zectrix_epd_get_default_config(&config);
+#if ZECTRIX_EPD_GRAY4_ENABLED
+        // KEGM042001M05 / SE8340 panel: UC8176-V2 command set, 4-level capable.
+        zectrix_epd_get_config(ZECTRIX_EPD_CONTROLLER_UC8176, &config);
+#else
+        zectrix_epd_get_config(ZECTRIX_EPD_CONTROLLER_SSD1683, &config);
+#endif
         err = zectrix_epd_new(&config, &epd_);
         if (err != ESP_OK) {
             ESP_LOGE(kTag, "EPD initialization failed: %s", esp_err_to_name(err));
@@ -153,13 +170,33 @@ private:
     }
 
     ControlResult RunHome() {
-        static constexpr const char* kItems[] = {
-            "AUTO SHOWCASE", "DISPLAY GALLERY", "HARDWARE TESTS",
-            "DEVICE INFO", "ABOUT & LICENSE"};
+        // The 4-level lab is compiled only into a 4-level panel build, so the
+        // menu and its dispatch share the switch with the driver support.
+        enum HomeItem : size_t {
+            kAutoShowcase = 0,
+            kDisplayGallery,
+#if ZECTRIX_EPD_GRAY4_ENABLED
+            kGray4Lab,
+#endif
+            kHardwareTests,
+            kDeviceInfo,
+            kAbout,
+            kHomeItemCount,
+        };
+        static constexpr const char* kItems[kHomeItemCount] = {
+            "AUTO SHOWCASE",
+            "DISPLAY GALLERY",
+#if ZECTRIX_EPD_GRAY4_ENABLED
+            "4-GRAY LAB",
+#endif
+            "HARDWARE TESTS",
+            "DEVICE INFO",
+            "ABOUT & LICENSE"};
         size_t selected = 0;
         while (true) {
             const ControlResult menu = RunMenu(
-                "ZECTRIX | HARDWARE SHOWCASE", kItems, std::size(kItems),
+                "ZECTRIX | HARDWARE SHOWCASE", kItems,
+                static_cast<size_t>(kHomeItemCount),
                 "UP/DOWN Move  OK Select  Hold DOWN Off", &selected,
                 kHomeIdleTimeout);
             if (menu == ControlResult::kShutdown) {
@@ -173,23 +210,33 @@ private:
             }
             // A timeout and selecting AUTO SHOWCASE intentionally share the
             // same first action.
-            if (selected == 0) {
-                const ControlResult result = RunAutoShowcase();
-                if (result == ControlResult::kShutdown) return result;
-            } else if (selected == 1) {
-                const ControlResult result = RunDisplayGallery();
-                if (result == ControlResult::kShutdown) return result;
-            } else if (selected == 2) {
-                const ControlResult result = RunHardwareTests();
-                if (result == ControlResult::kShutdown) return result;
-            } else if (selected == 3) {
-                const ControlResult result = RunDeviceInfo();
-                if (result == ControlResult::kShutdown) return result;
-            } else if (selected == 4) {
-                ESP_ERROR_CHECK(ui_.ShowAbout());
-                const ControlResult result = Wait(portMAX_DELAY, false);
-                if (result == ControlResult::kShutdown) return result;
+            ControlResult result = ControlResult::kContinue;
+            switch (static_cast<HomeItem>(selected)) {
+                case kAutoShowcase:
+                    result = RunAutoShowcase();
+                    break;
+                case kDisplayGallery:
+                    result = RunDisplayGallery();
+                    break;
+#if ZECTRIX_EPD_GRAY4_ENABLED
+                case kGray4Lab:
+                    result = RunGray4Lab();
+                    break;
+#endif
+                case kHardwareTests:
+                    result = RunHardwareTests();
+                    break;
+                case kDeviceInfo:
+                    result = RunDeviceInfo();
+                    break;
+                case kAbout:
+                    ESP_ERROR_CHECK(ui_.ShowAbout());
+                    result = Wait(portMAX_DELAY, false);
+                    break;
+                default:
+                    break;
             }
+            if (result == ControlResult::kShutdown) return result;
         }
     }
 
@@ -281,9 +328,91 @@ private:
         return result;
     }
 
+    SceneResult RunRockBase() {
+        SceneResult result;
+        const size_t size = static_cast<size_t>(
+            kRockBaseAnimationEnd - kRockBaseAnimationStart);
+        if (size < kRockBaseHeaderSize ||
+            std::memcmp(kRockBaseAnimationStart, kRockBaseMagic,
+                        sizeof(kRockBaseMagic)) != 0 ||
+            ReadLe16(kRockBaseAnimationStart + 4) != ZECTRIX_EPD_PANEL_WIDTH ||
+            ReadLe16(kRockBaseAnimationStart + 6) != ZECTRIX_EPD_PANEL_HEIGHT ||
+            ReadLe16(kRockBaseAnimationStart + 10) != 0) {
+            result.error = ESP_ERR_INVALID_SIZE;
+            return result;
+        }
+        const uint16_t count = ReadLe16(kRockBaseAnimationStart + 8);
+        if (count == 0 || size != kRockBaseHeaderSize + count * kRockBaseFrameSize) {
+            result.error = ESP_ERR_INVALID_SIZE;
+            return result;
+        }
+        for (uint16_t index = 0; index < count; ++index) {
+            if (ReadLe16(kRockBaseAnimationStart + kRockBaseHeaderSize +
+                         index * kRockBaseFrameSize) == 0) {
+                result.error = ESP_ERR_INVALID_ARG;
+                return result;
+            }
+        }
+
+        const zectrix_epd_rect_t rect = {
+            0, 0, ZECTRIX_EPD_PANEL_WIDTH, ZECTRIX_EPD_PANEL_HEIGHT};
+        const int64_t start = esp_timer_get_time();
+#if ZECTRIX_EPD_UC8176_ENABLED
+        result.error = zectrix_epd_set_partial_refresh_limit(
+            epd_, kRockBasePartialRefreshLimit);
+#endif
+        if (result.error == ESP_OK) result.error = zectrix_epd_power_on(epd_);
+        size_t partial_count = 0;
+        for (uint16_t index = 0;
+             index < count && result.error == ESP_OK &&
+             result.control == ControlResult::kContinue; ++index) {
+            const uint8_t* frame = kRockBaseAnimationStart +
+                kRockBaseHeaderSize + index * kRockBaseFrameSize;
+            const uint16_t duration_ms = ReadLe16(frame);
+            const uint8_t* pixels = frame + 2;
+            const bool full = index == 0 ||
+                (ZECTRIX_EPD_UC8176_ENABLED &&
+                 partial_count >= kRockBasePartialRefreshLimit);
+            const int64_t frame_start = esp_timer_get_time();
+            if (full) {
+                result.error = zectrix_epd_refresh_full_1bpp(
+                    epd_, pixels, ZECTRIX_EPD_1BPP_FRAME_BYTES);
+                partial_count = 0;
+            } else {
+                result.error = zectrix_epd_refresh_partial_1bpp(
+                    epd_, &rect, pixels, ZECTRIX_EPD_1BPP_FRAME_BYTES);
+                ++partial_count;
+            }
+            const int64_t refresh_ms =
+                (esp_timer_get_time() - frame_start) / 1000;
+            ESP_LOGI(kTag, "RockBase frame %u/%u %s: refresh=%lld ms, target=%u ms: %s",
+                     static_cast<unsigned>(index + 1),
+                     static_cast<unsigned>(count), full ? "FULL" : "PARTIAL",
+                     static_cast<long long>(refresh_ms),
+                     static_cast<unsigned>(duration_ms),
+                     esp_err_to_name(result.error));
+            if (result.error == ESP_OK) {
+                const int64_t remaining_ms = index + 1 == count
+                    ? duration_ms
+                    : std::max<int64_t>(0, duration_ms - refresh_ms);
+                result.control = Wait(std::max<TickType_t>(
+                    1, pdMS_TO_TICKS(remaining_ms)), true);
+            }
+        }
+        const esp_err_t off = zectrix_epd_power_off(epd_);
+        if (result.error == ESP_OK) result.error = off;
+#if ZECTRIX_EPD_UC8176_ENABLED
+        const esp_err_t restored = zectrix_epd_set_partial_refresh_limit(epd_, 0);
+        if (result.error == ESP_OK) result.error = restored;
+#endif
+        result.elapsed_ms = (esp_timer_get_time() - start) / 1000;
+        return result;
+    }
+
     SceneResult RunScene(size_t scene) {
         ESP_LOGI(kTag, "running display scene %u", static_cast<unsigned>(scene));
         if (scene == 0) return RunLighthouse();
+        if (scene == 2) return RunRockBase();
         return RunFootprints();
     }
 
@@ -306,13 +435,14 @@ private:
     ControlResult RunDisplayGallery() {
         static constexpr const char* kItems[] = {
             "FULL REFRESH / 1BPP", "PARTIAL / FOOTPRINTS",
+            "ROCKBASE DEMO / PARTIAL",
             "RUN ALL SCENES"};
         static constexpr const char* kTitles[] = {
-            "LIGHTHOUSE", "FOOTPRINTS"};
+            "LIGHTHOUSE", "FOOTPRINTS", "ROCKBASE DEMO"};
         static constexpr const char* kModes[] = {
-            "FULL", "PARTIAL"};
+            "FULL", "PARTIAL", "PARTIAL"};
         static constexpr const char* kFormats[] = {
-            "1BPP B/W", "1BPP B/W"};
+            "1BPP B/W", "1BPP B/W", "1BPP B/W"};
         size_t selected = 0;
         while (true) {
             const ControlResult menu = RunMenu(
@@ -322,8 +452,8 @@ private:
             if (menu == ControlResult::kBack) {
                 return ControlResult::kBack;
             }
-            if (selected == 2) {
-                for (size_t scene = 0; scene < 2; ++scene) {
+            if (selected == kDisplaySceneCount) {
+                for (size_t scene = 0; scene < kDisplaySceneCount; ++scene) {
                     const SceneResult result = RunScene(scene);
                     if (result.control == ControlResult::kShutdown) return result.control;
                     if (result.control == ControlResult::kBack) break;
@@ -332,6 +462,7 @@ private:
             }
             const SceneResult result = RunScene(selected);
             if (result.control == ControlResult::kShutdown) return result.control;
+            if (selected == 2 && result.control == ControlResult::kBack) continue;
             ESP_ERROR_CHECK(ui_.ShowSceneInfo(
                 kTitles[selected], kModes[selected], kFormats[selected],
                 ZECTRIX_EPD_1BPP_FRAME_BYTES,
@@ -354,6 +485,62 @@ private:
             }
         }
     }
+
+#if ZECTRIX_EPD_GRAY4_ENABLED
+
+    // Show one 4-level test scene. The image stays on the panel while we
+    // wait, so the timing printout goes to the console instead of the screen.
+    ControlResult RunGray4Scene(size_t index, TickType_t hold) {
+        int64_t elapsed_ms = 0;
+        const esp_err_t err = zectrix_gray4_render(
+            epd_, static_cast<zectrix_gray4_scene_t>(index), &elapsed_ms);
+        ESP_LOGI(kTag, "4-level scene %s finished in %lld ms: %s",
+                 zectrix_gray4_scene_name(
+                     static_cast<zectrix_gray4_scene_t>(index)),
+                 static_cast<long long>(elapsed_ms), esp_err_to_name(err));
+        if (err != ESP_OK) {
+            // Leave a readable message on the 1bpp UI path instead of a stale
+            // half-drawn 4-level frame.
+            ESP_ERROR_CHECK(ui_.ShowSceneInfo(
+                zectrix_gray4_scene_name(
+                    static_cast<zectrix_gray4_scene_t>(index)),
+                "FULL / 4-LEVEL", "2BPP GRAY4",
+                ZECTRIX_EPD_4GRAY_FRAME_BYTES, elapsed_ms, err));
+            return Wait(pdMS_TO_TICKS(2500), true);
+        }
+        return Wait(hold, true);
+    }
+
+    ControlResult RunGray4Lab() {
+        constexpr size_t kSceneCount =
+            static_cast<size_t>(ZECTRIX_GRAY4_SCENE_COUNT);
+        static constexpr const char* kItems[] = {
+            "ALIGNMENT", "LEVEL BARS", "RAMP + DITHER", "TEXT", "GHOSTING",
+            "RUN ALL"};
+        size_t selected = 0;
+        while (true) {
+            const ControlResult menu = RunMenu(
+                "4-GRAY LAB (2BPP)", kItems, std::size(kItems),
+                "UP/DOWN Move  OK Run  Hold OK Back", &selected);
+            if (menu == ControlResult::kShutdown) return menu;
+            if (menu == ControlResult::kBack) return menu;
+            if (selected == kSceneCount) {
+                // Back-to-back scenes: the previous image is the best check
+                // for residue on the new waveform.
+                for (size_t scene = 0; scene < kSceneCount; ++scene) {
+                    const ControlResult result =
+                        RunGray4Scene(scene, pdMS_TO_TICKS(2500));
+                    if (result == ControlResult::kShutdown) return result;
+                    if (result == ControlResult::kBack) break;
+                }
+                continue;
+            }
+            const ControlResult result = RunGray4Scene(selected, portMAX_DELAY);
+            if (result == ControlResult::kShutdown) return result;
+        }
+    }
+
+#endif  // ZECTRIX_EPD_GRAY4_ENABLED
 
     ControlResult RunHardwareTests() {
         static constexpr const char* kItems[] = {

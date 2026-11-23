@@ -1,5 +1,5 @@
-version: "1.0.0"
-description: "SSD1683 driver for the RockBase-iot NM-EPD-420-BW 4.2-inch board"
+version: "1.1.0"
+description: "SSD1683 / UC8176 (SE8340) driver for 4.2-inch 400x300 e-paper panels, with 4-level output"
 license: "MIT"
 dependencies:
   idf: ">=5.5.4"

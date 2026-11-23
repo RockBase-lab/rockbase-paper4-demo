@@ -17,13 +17,14 @@ not a complete product firmware or cloud service.
 > installed on the connected device, so confirm the model and serial port
 > before running any flash command.
 
-![Footprint animation preview](main/assets/snow_path_footprints_preview.png)
+![RockBase Demo animation preview](main/assets/rockbase_demo.png)
 
 ## Highlights
 
 - 400 x 300 GYE042A87 e-paper display with SSD1683 controller
 - Full-screen 1bpp refresh and SSD1683 differential partial refresh
-- Display gallery with a lighthouse print and six-step footprint animation
+- Display gallery with a lighthouse print, six-step footprints and a RockBase
+  rotating-crystal partial-refresh animation
 - Wi-Fi RF scan, acoustic speaker/microphone loopback, battery and two-button
   self-tests
 - Device information page for flash, PSRAM, MAC address, peripherals and power
@@ -75,6 +76,7 @@ Splash
      |-- Display Gallery
      |    |-- Lighthouse / Full 1bpp
      |    |-- Footprints / Partial 1bpp
+     |    |-- RockBase Demo / Partial 1bpp
      |    `-- Run All Scenes
      |-- Hardware Tests
      |    |-- Run All Tests
@@ -86,6 +88,14 @@ Splash
 
 UI partial refreshes are periodically replaced by a full refresh to limit
 accumulated artifacts.
+
+Select `DISPLAY GALLERY` -> `ROCKBASE DEMO / PARTIAL` for the embedded
+400x300 monochrome animation. Artwork frames target a 600 ms interval; the
+final brand frame remains visible for 3.6 seconds. The console logs each
+refresh duration. `RUN ALL SCENES` includes this new scene; Auto Showcase
+retains its original lighthouse/footprints sequence. See
+[docs/rockbase-demo.md](docs/rockbase-demo.md) for timing, maintenance refreshes
+and on-device validation.
 
 ## Configuration
 

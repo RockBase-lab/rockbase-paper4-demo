@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "esp_app_desc.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 
@@ -80,20 +81,55 @@ esp_err_t ZectrixDemoUi::ShowMenu(const char* title,
                                   bool full_refresh) {
     DrawFrame(title, footer);
     constexpr int row_height = 42;
-    const int start_y = 46;
-    for (size_t i = 0; i < count; ++i) {
-        const int y = start_y + static_cast<int>(i) * row_height;
-        const bool active = i == selected;
-        if (active) {
-            canvas_.FillRect(16, y, 368, 34, true);
-            canvas_.Text(28, y + 9, items[i], 1, true);
-        } else {
-            canvas_.Rect(16, y, 368, 34);
-            canvas_.Text(28, y + 9, items[i]);
+    constexpr int start_y = 46;
+    // The list area is 46..256; six rows used to run past the footer line at
+    // y=269 and bleed into the status bar. Five rows fit, the rest scrolls.
+    constexpr size_t kVisibleRows = 5;
+    constexpr int kTrackTop = 46;
+    constexpr int kTrackBottom = 248;
+    constexpr int kTrackX = 392;
+    constexpr int kTrackWidth = 6;
+
+    const size_t visible = count < kVisibleRows ? count : kVisibleRows;
+    size_t first = 0;
+    if (count > visible) {
+        // Wheel behaviour: keep the selection inside the window and shift the
+        // window only when it would otherwise leave the visible rows.
+        first = selected + 1 > visible ? selected + 1 - visible : 0;
+        if (first + visible > count) {
+            first = count - visible;
         }
     }
+
+    for (size_t row = 0; row < visible; ++row) {
+        const size_t index = first + row;
+        const int y = start_y + static_cast<int>(row) * row_height;
+        const bool active = index == selected;
+        if (active) {
+            canvas_.FillRect(16, y, 368, 34, true);
+            canvas_.Text(28, y + 9, items[index], 1, true);
+        } else {
+            canvas_.Rect(16, y, 368, 34);
+            canvas_.Text(28, y + 9, items[index]);
+        }
+    }
+
+    if (count > visible) {
+        const int track_height = kTrackBottom - kTrackTop;
+        canvas_.Rect(kTrackX, kTrackTop, kTrackWidth, track_height);
+        const int thumb_height =
+            std::max(16, track_height * static_cast<int>(visible) /
+                              static_cast<int>(count));
+        const int travel = track_height - thumb_height;
+        const int thumb_top =
+            kTrackTop + travel * static_cast<int>(first) /
+                            static_cast<int>(count - visible);
+        canvas_.FillRect(kTrackX + 1, thumb_top + 1, kTrackWidth - 2,
+                         thumb_height - 1, true);
+    }
+
     return full_refresh ? RefreshFull()
-                        : RefreshPartial({0, 36, 400, 234});
+                        : RefreshPartial({0, 44, 400, 216});
 }
 
 esp_err_t ZectrixDemoUi::ShowSceneInfo(const char* title, const char* mode,
@@ -269,13 +305,17 @@ esp_err_t ZectrixDemoUi::ShowDeviceInfo(
 esp_err_t ZectrixDemoUi::ShowAbout() {
     DrawFrame("ABOUT", "Hold OK Back   Hold DOWN Power Off");
     canvas_.TextCentered(54, "NM-EPD-420-BW SHOWCASE", 1);
-    canvas_.TextCentered(88, "OPEN-SOURCE DEMONSTRATION", 1);
-    canvas_.Line(44, 118, 355, 118);
+    canvas_.TextCentered(80, "OPEN-SOURCE DEMONSTRATION", 1);
+    char version[48];
+    std::snprintf(version, sizeof(version), "VERSION %s",
+                  esp_app_get_description()->version);
+    canvas_.TextCentered(100, version, 1);
+    canvas_.Line(44, 124, 355, 124);
     canvas_.TextCentered(138, "COPYRIGHT (C) 2026", 1);
     canvas_.TextCentered(158, "ZECTRIX LAB", 1);
     canvas_.TextCentered(178, "ROCKBASE-IOT CONTRIBUTIONS", 1);
     canvas_.TextCentered(210, "MIT LICENSE", 1);
-    canvas_.TextCentered(238, "github.com/RockBase-iot/NM-EPD-420", 1);
+    canvas_.TextCentered(238, "github.com/RockBase-lab/NM-EPD-420", 1);
     return RefreshFull();
 }
 
@@ -321,6 +361,12 @@ esp_err_t ZectrixDemoUi::RefreshPartial(const zectrix_epd_rect_t& rect) {
     if (err == ESP_OK) {
         ++partial_count_;
         err = off;
+    } else if (err == ESP_ERR_INVALID_STATE) {
+        // No trustworthy baseline (right after a 4-level frame, or after a
+        // failed partial): the driver refuses partial updates, so repaint the
+        // screen instead of leaving the menu frozen.
+        partial_count_ = 0;
+        return RefreshFull();
     }
     return err;
 }
