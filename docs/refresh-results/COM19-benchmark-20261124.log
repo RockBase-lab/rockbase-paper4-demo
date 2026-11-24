@@ -1,0 +1,181 @@
+ESP-ROM:esp32s3-20210327
+Build:Mar 27 2021
+rst:0x15 (USB_UART_CHIP_RESET),boot:0x3b (SPI_FAST_FLASH_BOOT)
+Saved PC:0x40041a76
+SPIWP:0xee
+mode:DIO, clock div:1
+load:0x3fce2820,len:0x14f0
+load:0x403c8700,len:0xd24
+load:0x403cb700,len:0x2ef0
+entry 0x403c8924
+I (24) boot: ESP-IDF v5.5.4 2nd stage bootloader
+I (24) boot: compile time Sep  9 2026 18:21:24
+I (25) boot: Multicore bootloader
+I (25) boot: chip revision: v0.2
+I (28) boot: efuse block revision: v1.4
+I (31) boot.esp32s3: Boot SPI Speed : 80MHz
+I (35) boot.esp32s3: SPI Mode       : DIO
+I (39) boot.esp32s3: SPI Flash Size : 16MB
+I (43) boot: Enabling RNG early entropy source...
+I (47) boot: Partition Table:
+I (50) boot: ## Label            Usage          Type ST Offset   Length
+I (56) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (63) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (69) boot:  2 factory          factory app      00 00 00010000 00300000
+I (76) boot: End of partition table
+I (79) esp_image: segment 0: paddr=00010020 vaddr=3c0a0020 size=69544h (431428) map
+I (162) esp_image: segment 1: paddr=0007956c vaddr=3fc9f200 size=05714h ( 22292) load
+I (167) esp_image: segment 2: paddr=0007ec88 vaddr=40374000 size=01390h (  5008) load
+I (169) esp_image: segment 3: paddr=00080020 vaddr=42000020 size=9a408h (631816) map
+I (285) esp_image: segment 4: paddr=0011a430 vaddr=40375390 size=19dc8h (105928) load
+I (308) esp_image: segment 5: paddr=00134200 vaddr=50000000 size=00020h (    32) load
+I (309) esp_image: segment 6: paddr=00134228 vaddr=600fe000 size=0006ch (   108) load
+I (323) boot: Loaded app from partition at offset 0x10000
+I (323) boot: Disabling RNG early entropy source...
+I (334) octal_psram: vendor id    : 0x0d (AP)
+I (334) octal_psram: dev id       : 0x02 (generation 3)
+I (334) octal_psram: density      : 0x03 (64 Mbit)
+I (336) octal_psram: good-die     : 0x01 (Pass)
+I (341) octal_psram: Latency      : 0x01 (Fixed)
+I (345) octal_psram: VCC          : 0x01 (3V)
+I (349) octal_psram: SRF          : 0x01 (Fast Refresh)
+I (354) octal_psram: BurstType    : 0x01 (Hybrid Wrap)
+I (359) octal_psram: BurstLen     : 0x01 (32 Byte)
+I (363) octal_psram: Readlatency  : 0x02 (10 cycles@Fixed)
+I (369) octal_psram: DriveStrength: 0x00 (1/1)
+I (373) MSPI Timing: Enter psram timing tuning
+I (378) esp_psram: Found 8MB PSRAM device
+I (381) esp_psram: Speed: 80MHz
+I (384) cpu_start: Multicore app
+I (813) esp_psram: SPI SRAM memory test OK
+I (821) cpu_start: GPIO 44 and 43 are used as console UART I/O pins
+I (822) cpu_start: Pro cpu start user code
+I (822) cpu_start: cpu freq: 160000000 Hz
+I (823) app_init: Application information:
+I (827) app_init: Project name:     zectrix_epd_demo
+I (832) app_init: App version:      1.2.1-test.1
+I (836) app_init: Compile time:     Nov 24 2026 17:53:05
+I (841) app_init: ELF file SHA256:  b881006a9...
+I (845) app_init: ESP-IDF:          v5.5.4
+I (849) efuse_init: Min chip rev:     v0.0
+I (853) efuse_init: Max chip rev:     v0.99
+I (857) efuse_init: Chip rev:         v0.2
+I (861) heap_init: Initializing. RAM available for dynamic allocation:
+I (867) heap_init: At 3FCB73E8 len 00032328 (200 KiB): RAM
+I (872) heap_init: At 3FCE9710 len 00005724 (21 KiB): RAM
+I (877) heap_init: At 3FCF0000 len 00008000 (32 KiB): DRAM
+I (883) heap_init: At 600FE06C len 00001F7C (7 KiB): RTCRAM
+I (888) esp_psram: Adding pool of 8192K of PSRAM memory to heap allocator
+I (895) spi_flash: detected chip: winbond
+I (898) spi_flash: flash io: dio
+I (902) sleep_gpio: Configure to isolate all GPIO pins in sleep state
+I (908) sleep_gpio: Enable automatic switching of GPIO sleep configuration
+I (915) main_task: Started on CPU0
+I (925) esp_psram: Reserving pool of 32K of internal memory for DMA/internal allocations
+I (925) main_task: Calling app_main()
+I (935) zectrix_board: NM-EPD-420-BW board initialized
+I (2285) zectrix_epd: full refresh finished in 1309 ms: ESP_OK
+I (3875) epd_showcase: RockBase benchmark begin
+I (5225) zectrix_epd: full refresh finished in 1319 ms: ESP_OK
+I (5225) epd_showcase: RockBase profile=baseline frame=1/17 type=FULL total_us=1319426 setup_us=2 old_us=13864 merge_us=0 new_us=12967 waveform_us=1292532 bytes=30000 x=0 y=0 w=400 h=300 flips=0 b2w=0 w2b=0 target_ms=600 error=ESP_OK
+I (5935) zectrix_epd: partial refresh finished in 685 ms: ESP_OK
+I (5935) epd_showcase: RockBase profile=baseline frame=2/17 type=PARTIAL total_us=685310 setup_us=105282 old_us=12978 merge_us=211 new_us=12969 waveform_us=553842 bytes=30000 x=0 y=0 w=400 h=300 flips=6893 b2w=3251 w2b=3642 target_ms=600 error=ESP_OK
+I (6645) zectrix_epd: partial refresh finished in 685 ms: ESP_OK
+I (6645) epd_showcase: RockBase profile=baseline frame=3/17 type=PARTIAL total_us=685238 setup_us=105232 old_us=12972 merge_us=163 new_us=12967 waveform_us=553897 bytes=30000 x=0 y=0 w=400 h=300 flips=7614 b2w=3711 w2b=3903 target_ms=600 error=ESP_OK
+I (7355) zectrix_epd: partial refresh finished in 685 ms: ESP_OK
+I (7355) epd_showcase: RockBase profile=baseline frame=4/17 type=PARTIAL total_us=685125 setup_us=105119 old_us=12972 merge_us=206 new_us=12967 waveform_us=553854 bytes=30000 x=0 y=0 w=400 h=300 flips=8639 b2w=4855 w2b=3784 target_ms=600 error=ESP_OK
+I (8065) zectrix_epd: partial refresh finished in 685 ms: ESP_OK
+I (8065) epd_showcase: RockBase profile=baseline frame=5/17 type=PARTIAL total_us=685208 setup_us=105200 old_us=12972 merge_us=163 new_us=12967 waveform_us=553897 bytes=30000 x=0 y=0 w=400 h=300 flips=8463 b2w=3841 w2b=4622 target_ms=600 error=ESP_OK
+I (8775) zectrix_epd: partial refresh finished in 685 ms: ESP_OK
+I (8775) epd_showcase: RockBase profile=baseline frame=6/17 type=PARTIAL total_us=685052 setup_us=105046 old_us=12972 merge_us=206 new_us=12967 waveform_us=553854 bytes=30000 x=0 y=0 w=400 h=300 flips=8893 b2w=4078 w2b=4815 target_ms=600 error=ESP_OK
+I (9485) zectrix_epd: partial refresh finished in 684 ms: ESP_OK
+I (9485) epd_showcase: RockBase profile=baseline frame=7/17 type=PARTIAL total_us=684995 setup_us=104986 old_us=12972 merge_us=163 new_us=12967 waveform_us=553897 bytes=30000 x=0 y=0 w=400 h=300 flips=9159 b2w=4184 w2b=4975 target_ms=600 error=ESP_OK
+I (10195) zectrix_epd: partial refresh finished in 684 ms: ESP_OK
+I (10195) epd_showcase: RockBase profile=baseline frame=8/17 type=PARTIAL total_us=684437 setup_us=104431 old_us=12972 merge_us=206 new_us=12967 waveform_us=553854 bytes=30000 x=0 y=0 w=400 h=300 flips=12697 b2w=3938 w2b=8759 target_ms=600 error=ESP_OK
+I (10905) zectrix_epd: partial refresh finished in 684 ms: ESP_OK
+I (10905) epd_showcase: RockBase profile=baseline frame=9/17 type=PARTIAL total_us=684564 setup_us=104558 old_us=12972 merge_us=163 new_us=12967 waveform_us=553897 bytes=30000 x=0 y=0 w=400 h=300 flips=10362 b2w=5266 w2b=5096 target_ms=600 error=ESP_OK
+I (11615) zectrix_epd: partial refresh finished in 684 ms: ESP_OK
+I (11615) epd_showcase: RockBase profile=baseline frame=10/17 type=PARTIAL total_us=684396 setup_us=104387 old_us=12972 merge_us=206 new_us=12967 waveform_us=553854 bytes=30000 x=0 y=0 w=400 h=300 flips=11888 b2w=7147 w2b=4741 target_ms=600 error=ESP_OK
+I (12325) zectrix_epd: partial refresh finished in 684 ms: ESP_OK
+I (12325) epd_showcase: RockBase profile=baseline frame=11/17 type=PARTIAL total_us=684589 setup_us=104582 old_us=12972 merge_us=163 new_us=12967 waveform_us=553897 bytes=30000 x=0 y=0 w=400 h=300 flips=10975 b2w=5636 w2b=5339 target_ms=600 error=ESP_OK
+I (13035) zectrix_epd: partial refresh finished in 684 ms: ESP_OK
+I (13035) epd_showcase: RockBase profile=baseline frame=12/17 type=PARTIAL total_us=684405 setup_us=104396 old_us=12972 merge_us=206 new_us=12967 waveform_us=553854 bytes=30000 x=0 y=0 w=400 h=300 flips=11983 b2w=5011 w2b=6972 target_ms=600 error=ESP_OK
+I (13745) zectrix_epd: partial refresh finished in 684 ms: ESP_OK
+I (13745) epd_showcase: RockBase profile=baseline frame=13/17 type=PARTIAL total_us=684399 setup_us=104392 old_us=12972 merge_us=163 new_us=12967 waveform_us=553897 bytes=30000 x=0 y=0 w=400 h=300 flips=11688 b2w=6771 w2b=4917 target_ms=600 error=ESP_OK
+I (14455) zectrix_epd: partial refresh finished in 684 ms: ESP_OK
+I (14455) epd_showcase: RockBase profile=baseline frame=14/17 type=PARTIAL total_us=684226 setup_us=104218 old_us=12972 merge_us=206 new_us=12967 waveform_us=553854 bytes=30000 x=0 y=0 w=400 h=300 flips=12914 b2w=6005 w2b=6909 target_ms=600 error=ESP_OK
+I (15165) zectrix_epd: partial refresh finished in 684 ms: ESP_OK
+I (15165) epd_showcase: RockBase profile=baseline frame=15/17 type=PARTIAL total_us=684078 setup_us=104072 old_us=12972 merge_us=163 new_us=12967 waveform_us=553897 bytes=30000 x=0 y=0 w=400 h=300 flips=13672 b2w=5300 w2b=8372 target_ms=600 error=ESP_OK
+I (15875) zectrix_epd: partial refresh finished in 683 ms: ESP_OK
+I (15875) epd_showcase: RockBase profile=baseline frame=16/17 type=PARTIAL total_us=683921 setup_us=103914 old_us=12972 merge_us=206 new_us=12967 waveform_us=553854 bytes=30000 x=0 y=0 w=400 h=300 flips=14431 b2w=7973 w2b=6458 target_ms=600 error=ESP_OK
+I (16585) zectrix_epd: partial refresh finished in 683 ms: ESP_OK
+I (16585) epd_showcase: RockBase profile=baseline frame=17/17 type=PARTIAL total_us=683297 setup_us=103288 old_us=12972 merge_us=163 new_us=12967 waveform_us=553897 bytes=30000 x=0 y=0 w=400 h=300 flips=24854 b2w=17042 w2b=7812 target_ms=3600 error=ESP_OK
+I (21655) zectrix_epd: full refresh finished in 1319 ms: ESP_OK
+I (21655) epd_showcase: RockBase profile=stream frame=1/17 type=FULL total_us=1319433 setup_us=1 old_us=13852 merge_us=0 new_us=12967 waveform_us=1292553 bytes=30000 x=0 y=0 w=400 h=300 flips=0 b2w=0 w2b=0 target_ms=400 error=ESP_OK
+I (22265) zectrix_epd: partial refresh finished in 585 ms: ESP_OK
+I (22265) epd_showcase: RockBase profile=stream frame=2/17 type=PARTIAL total_us=585349 setup_us=105340 old_us=12972 merge_us=206 new_us=12967 waveform_us=453854 bytes=30000 x=0 y=0 w=400 h=300 flips=6893 b2w=3251 w2b=3642 target_ms=400 error=ESP_OK
+I (22765) zectrix_epd: partial refresh finished in 475 ms: ESP_OK
+I (22765) epd_showcase: RockBase profile=stream frame=3/17 type=PARTIAL total_us=475227 setup_us=157 old_us=12971 merge_us=164 new_us=12967 waveform_us=448960 bytes=30000 x=0 y=0 w=400 h=300 flips=7614 b2w=3711 w2b=3903 target_ms=400 error=ESP_OK
+I (23265) zectrix_epd: partial refresh finished in 475 ms: ESP_OK
+I (23265) epd_showcase: RockBase profile=stream frame=4/17 type=PARTIAL total_us=475141 setup_us=157 old_us=12971 merge_us=207 new_us=12967 waveform_us=448832 bytes=30000 x=0 y=0 w=400 h=300 flips=8639 b2w=4855 w2b=3784 target_ms=400 error=ESP_OK
+I (23765) zectrix_epd: partial refresh finished in 475 ms: ESP_OK
+I (23765) epd_showcase: RockBase profile=stream frame=5/17 type=PARTIAL total_us=475195 setup_us=157 old_us=12971 merge_us=163 new_us=12968 waveform_us=448926 bytes=30000 x=0 y=0 w=400 h=300 flips=8463 b2w=3841 w2b=4622 target_ms=400 error=ESP_OK
+I (24265) zectrix_epd: partial refresh finished in 475 ms: ESP_OK
+I (24265) epd_showcase: RockBase profile=stream frame=6/17 type=PARTIAL total_us=475068 setup_us=156 old_us=12972 merge_us=206 new_us=12968 waveform_us=448759 bytes=30000 x=0 y=0 w=400 h=300 flips=8893 b2w=4078 w2b=4815 target_ms=400 error=ESP_OK
+I (24765) zectrix_epd: partial refresh finished in 474 ms: ESP_OK
+I (24765) epd_showcase: RockBase profile=stream frame=7/17 type=PARTIAL total_us=474982 setup_us=157 old_us=12971 merge_us=164 new_us=12967 waveform_us=448713 bytes=30000 x=0 y=0 w=400 h=300 flips=9159 b2w=4184 w2b=4975 target_ms=400 error=ESP_OK
+I (25265) zectrix_epd: partial refresh finished in 474 ms: ESP_OK
+I (25265) epd_showcase: RockBase profile=stream frame=8/17 type=PARTIAL total_us=474453 setup_us=156 old_us=12972 merge_us=206 new_us=12968 waveform_us=448144 bytes=30000 x=0 y=0 w=400 h=300 flips=12697 b2w=3938 w2b=8759 target_ms=400 error=ESP_OK
+I (25765) zectrix_epd: partial refresh finished in 474 ms: ESP_OK
+I (25765) epd_showcase: RockBase profile=stream frame=9/17 type=PARTIAL total_us=474551 setup_us=157 old_us=12971 merge_us=163 new_us=12968 waveform_us=448284 bytes=30000 x=0 y=0 w=400 h=300 flips=10362 b2w=5266 w2b=5096 target_ms=400 error=ESP_OK
+I (26265) zectrix_epd: partial refresh finished in 474 ms: ESP_OK
+I (26265) epd_showcase: RockBase profile=stream frame=10/17 type=PARTIAL total_us=474412 setup_us=156 old_us=12971 merge_us=207 new_us=12968 waveform_us=448100 bytes=30000 x=0 y=0 w=400 h=300 flips=11888 b2w=7147 w2b=4741 target_ms=400 error=ESP_OK
+I (26765) zectrix_epd: partial refresh finished in 474 ms: ESP_OK
+I (26765) epd_showcase: RockBase profile=stream frame=11/17 type=PARTIAL total_us=474576 setup_us=157 old_us=12971 merge_us=163 new_us=12968 waveform_us=448309 bytes=30000 x=0 y=0 w=400 h=300 flips=10975 b2w=5636 w2b=5339 target_ms=400 error=ESP_OK
+I (27265) zectrix_epd: partial refresh finished in 474 ms: ESP_OK
+I (27265) epd_showcase: RockBase profile=stream frame=12/17 type=PARTIAL total_us=474421 setup_us=156 old_us=12971 merge_us=206 new_us=12968 waveform_us=448110 bytes=30000 x=0 y=0 w=400 h=300 flips=11983 b2w=5011 w2b=6972 target_ms=400 error=ESP_OK
+I (27765) zectrix_epd: partial refresh finished in 474 ms: ESP_OK
+I (27765) epd_showcase: RockBase profile=stream frame=13/17 type=PARTIAL total_us=474386 setup_us=157 old_us=12971 merge_us=163 new_us=12968 waveform_us=448119 bytes=30000 x=0 y=0 w=400 h=300 flips=11688 b2w=6771 w2b=4917 target_ms=400 error=ESP_OK
+I (28265) zectrix_epd: partial refresh finished in 474 ms: ESP_OK
+I (28265) epd_showcase: RockBase profile=stream frame=14/17 type=PARTIAL total_us=474242 setup_us=156 old_us=12972 merge_us=206 new_us=12968 waveform_us=447931 bytes=30000 x=0 y=0 w=400 h=300 flips=12914 b2w=6005 w2b=6909 target_ms=400 error=ESP_OK
+I (28765) zectrix_epd: partial refresh finished in 474 ms: ESP_OK
+I (28765) epd_showcase: RockBase profile=stream frame=15/17 type=PARTIAL total_us=474065 setup_us=157 old_us=12972 merge_us=163 new_us=12968 waveform_us=447798 bytes=30000 x=0 y=0 w=400 h=300 flips=13672 b2w=5300 w2b=8372 target_ms=400 error=ESP_OK
+I (29265) zectrix_epd: partial refresh finished in 473 ms: ESP_OK
+I (29265) epd_showcase: RockBase profile=stream frame=16/17 type=PARTIAL total_us=473937 setup_us=155 old_us=12972 merge_us=206 new_us=12968 waveform_us=447628 bytes=30000 x=0 y=0 w=400 h=300 flips=14431 b2w=7973 w2b=6458 target_ms=400 error=ESP_OK
+I (29765) zectrix_epd: partial refresh finished in 473 ms: ESP_OK
+I (29765) epd_showcase: RockBase profile=stream frame=17/17 type=PARTIAL total_us=473284 setup_us=157 old_us=12971 merge_us=195 new_us=12968 waveform_us=446983 bytes=30000 x=0 y=0 w=400 h=300 flips=24854 b2w=17042 w2b=7812 target_ms=3600 error=ESP_OK
+I (34835) zectrix_epd: full refresh finished in 1319 ms: ESP_OK
+I (34835) epd_showcase: RockBase profile=window frame=1/17 type=FULL total_us=1319435 setup_us=1 old_us=13852 merge_us=0 new_us=12967 waveform_us=1292555 bytes=30000 x=0 y=0 w=400 h=300 flips=0 b2w=0 w2b=0 target_ms=400 error=ESP_OK
+I (35435) zectrix_epd: partial refresh finished in 575 ms: ESP_OK
+I (35435) epd_showcase: RockBase profile=window frame=2/17 type=PARTIAL total_us=575200 setup_us=105206 old_us=10386 merge_us=148 new_us=8408 waveform_us=451043 bytes=19008 x=8 y=36 w=384 h=198 flips=6893 b2w=3251 w2b=3642 target_ms=400 error=ESP_OK
+I (35925) zectrix_epd: partial refresh finished in 465 ms: ESP_OK
+I (35925) epd_showcase: RockBase profile=window frame=3/17 type=PARTIAL total_us=465113 setup_us=158 old_us=10467 merge_us=150 new_us=8486 waveform_us=445845 bytes=19200 x=8 y=35 w=384 h=200 flips=7614 b2w=3711 w2b=3903 target_ms=400 error=ESP_OK
+I (36415) zectrix_epd: partial refresh finished in 465 ms: ESP_OK
+I (36415) epd_showcase: RockBase profile=window frame=4/17 type=PARTIAL total_us=464999 setup_us=156 old_us=10467 merge_us=150 new_us=8487 waveform_us=445732 bytes=19200 x=8 y=35 w=384 h=200 flips=8639 b2w=4855 w2b=3784 target_ms=400 error=ESP_OK
+I (36905) zectrix_epd: partial refresh finished in 465 ms: ESP_OK
+I (36905) epd_showcase: RockBase profile=window frame=5/17 type=PARTIAL total_us=465081 setup_us=158 old_us=10467 merge_us=149 new_us=8487 waveform_us=445811 bytes=19200 x=8 y=35 w=384 h=200 flips=8463 b2w=3841 w2b=4622 target_ms=400 error=ESP_OK
+I (37395) zectrix_epd: partial refresh finished in 464 ms: ESP_OK
+I (37395) epd_showcase: RockBase profile=window frame=6/17 type=PARTIAL total_us=464928 setup_us=156 old_us=10386 merge_us=148 new_us=8410 waveform_us=445820 bytes=19008 x=8 y=37 w=384 h=198 flips=8893 b2w=4078 w2b=4815 target_ms=400 error=ESP_OK
+I (37885) zectrix_epd: partial refresh finished in 464 ms: ESP_OK
+I (37885) epd_showcase: RockBase profile=window frame=7/17 type=PARTIAL total_us=464865 setup_us=157 old_us=10718 merge_us=153 new_us=8679 waveform_us=445148 bytes=19680 x=8 y=33 w=384 h=205 flips=9159 b2w=4184 w2b=4975 target_ms=400 error=ESP_OK
+I (38385) zectrix_epd: partial refresh finished in 474 ms: ESP_OK
+I (38385) epd_showcase: RockBase profile=window frame=8/17 type=PARTIAL total_us=474322 setup_us=156 old_us=10762 merge_us=154 new_us=8718 waveform_us=454524 bytes=19776 x=8 y=32 w=384 h=206 flips=12697 b2w=3938 w2b=8759 target_ms=400 error=ESP_OK
+I (38885) zectrix_epd: partial refresh finished in 474 ms: ESP_OK
+I (38885) epd_showcase: RockBase profile=window frame=9/17 type=PARTIAL total_us=474416 setup_us=157 old_us=11065 merge_us=159 new_us=8950 waveform_us=454077 bytes=20352 x=8 y=28 w=384 h=212 flips=10362 b2w=5266 w2b=5096 target_ms=400 error=ESP_OK
+I (39385) zectrix_epd: partial refresh finished in 474 ms: ESP_OK
+I (39385) epd_showcase: RockBase profile=window frame=10/17 type=PARTIAL total_us=474274 setup_us=156 old_us=11219 merge_us=161 new_us=9094 waveform_us=453635 bytes=20640 x=8 y=25 w=384 h=215 flips=11888 b2w=7147 w2b=4741 target_ms=400 error=ESP_OK
+I (39885) zectrix_epd: partial refresh finished in 474 ms: ESP_OK
+I (39885) epd_showcase: RockBase profile=window frame=11/17 type=PARTIAL total_us=474442 setup_us=157 old_us=10977 merge_us=157 new_us=8873 waveform_us=454270 bytes=20160 x=8 y=25 w=384 h=210 flips=10975 b2w=5636 w2b=5339 target_ms=400 error=ESP_OK
+I (40375) zectrix_epd: partial refresh finished in 464 ms: ESP_OK
+I (40375) epd_showcase: RockBase profile=window frame=12/17 type=PARTIAL total_us=464283 setup_us=155 old_us=10172 merge_us=145 new_us=8256 waveform_us=445545 bytes=18624 x=8 y=26 w=384 h=194 flips=11983 b2w=5011 w2b=6972 target_ms=400 error=ESP_OK
+I (40865) zectrix_epd: partial refresh finished in 464 ms: ESP_OK
+I (40865) epd_showcase: RockBase profile=window frame=13/17 type=PARTIAL total_us=464275 setup_us=157 old_us=10261 merge_us=146 new_us=8332 waveform_us=445371 bytes=18816 x=8 y=24 w=384 h=196 flips=11688 b2w=6771 w2b=4917 target_ms=400 error=ESP_OK
+I (41365) zectrix_epd: partial refresh finished in 474 ms: ESP_OK
+I (41365) epd_showcase: RockBase profile=window frame=14/17 type=PARTIAL total_us=474091 setup_us=156 old_us=12310 merge_us=177 new_us=9971 waveform_us=451467 bytes=22752 x=8 y=15 w=384 h=237 flips=12914 b2w=6005 w2b=6909 target_ms=400 error=ESP_OK
+I (41865) zectrix_epd: partial refresh finished in 473 ms: ESP_OK
+I (41865) epd_showcase: RockBase profile=window frame=15/17 type=PARTIAL total_us=473906 setup_us=157 old_us=12910 merge_us=186 new_us=10434 waveform_us=450212 bytes=23904 x=8 y=3 w=384 h=249 flips=13672 b2w=5300 w2b=8372 target_ms=400 error=ESP_OK
+I (42365) zectrix_epd: partial refresh finished in 473 ms: ESP_OK
+I (42365) epd_showcase: RockBase profile=window frame=16/17 type=PARTIAL total_us=473776 setup_us=156 old_us=13064 merge_us=187 new_us=10581 waveform_us=449781 bytes=24192 x=8 y=0 w=384 h=252 flips=14431 b2w=7973 w2b=6458 target_ms=400 error=ESP_OK
+I (42865) zectrix_epd: partial refresh finished in 473 ms: ESP_OK
+I (42865) epd_showcase: RockBase profile=window frame=17/17 type=PARTIAL total_us=473097 setup_us=157 old_us=15050 merge_us=217 new_us=12148 waveform_us=445515 bytes=28032 x=8 y=0 w=384 h=292 flips=24854 b2w=17042 w2b=7812 target_ms=3600 error=ESP_OK
+I (46585) epd_showcase: RockBase benchmark end

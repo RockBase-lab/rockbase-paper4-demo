@@ -1,0 +1,73 @@
+esptool.py --chip esp32s3 --port COM19 --baud 460800 --before default_reset --after no_reset write_flash --flash_mode dio --flash_freq 80m --flash_size 16MB 0x0 bootloader/bootloader.bin 0x10000 zectrix_epd_demo.bin 0x8000 partition_table/partition-table.bin
+esptool.py v4.12.0
+Serial port COM19
+Connecting...
+Chip is ESP32-S3 (QFN56) (revision v0.2)
+Features: WiFi, BLE, Embedded PSRAM 8MB (AP_3v3)
+Crystal is 40MHz
+USB mode: USB-Serial/JTAG
+MAC: 28:84:85:5d:72:ac
+Uploading stub...
+Running stub...
+Stub running...
+Changing baud rate to 460800
+Changed.
+Configuring flash size...
+Flash will be erased from 0x00000000 to 0x00005fff...
+Flash will be erased from 0x00010000 to 0x00134fff...
+Flash will be erased from 0x00008000 to 0x00008fff...
+SHA digest in image updated
+Compressed 20832 bytes to 13346...
+Writing at 0x00000000... (100 %)
+Wrote 20832 bytes (13346 compressed) at 0x00000000 in 0.4 seconds (effective 399.5 kbit/s)...
+Hash of data verified.
+Compressed 1196368 bytes to 639340...
+Writing at 0x00010000... (2 %)
+Writing at 0x0001c8f9... (5 %)
+Writing at 0x00028381... (7 %)
+Writing at 0x0003394e... (10 %)
+Writing at 0x000451b0... (12 %)
+Writing at 0x00053308... (15 %)
+Writing at 0x0005fa48... (17 %)
+Writing at 0x0006e994... (20 %)
+Writing at 0x0007796c... (22 %)
+Writing at 0x00081c28... (25 %)
+Writing at 0x00087f30... (27 %)
+Writing at 0x0008e0ad... (30 %)
+Writing at 0x00093e30... (32 %)
+Writing at 0x0009ab1e... (35 %)
+Writing at 0x000a0aea... (37 %)
+Writing at 0x000a72ca... (40 %)
+Writing at 0x000ad0e9... (42 %)
+Writing at 0x000b3170... (45 %)
+Writing at 0x000b88a3... (47 %)
+Writing at 0x000bde34... (50 %)
+Writing at 0x000c3176... (52 %)
+Writing at 0x000c839b... (55 %)
+Writing at 0x000cd644... (57 %)
+Writing at 0x000d2c96... (60 %)
+Writing at 0x000d8b6c... (62 %)
+Writing at 0x000ded22... (65 %)
+Writing at 0x000e479d... (67 %)
+Writing at 0x000ea55b... (70 %)
+Writing at 0x000effc9... (72 %)
+Writing at 0x000f5bfb... (75 %)
+Writing at 0x000fb89d... (77 %)
+Writing at 0x00101183... (80 %)
+Writing at 0x00106b87... (82 %)
+Writing at 0x0010fafb... (85 %)
+Writing at 0x001159d1... (87 %)
+Writing at 0x0011bda7... (90 %)
+Writing at 0x00121d45... (92 %)
+Writing at 0x0012816e... (95 %)
+Writing at 0x0012e25e... (97 %)
+Writing at 0x00133f29... (100 %)
+Wrote 1196368 bytes (639340 compressed) at 0x00010000 in 9.7 seconds (effective 986.9 kbit/s)...
+Hash of data verified.
+Compressed 3072 bytes to 105...
+Writing at 0x00008000... (100 %)
+Wrote 3072 bytes (105 compressed) at 0x00008000 in 0.1 seconds (effective 403.9 kbit/s)...
+Hash of data verified.
+
+Leaving...
+Staying in bootloader.

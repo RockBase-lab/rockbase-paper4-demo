@@ -146,6 +146,37 @@ esp_err_t zectrix_epd_refresh_partial_1bpp(zectrix_epd_handle_t handle,
                                            const uint8_t* pixels,
                                            size_t pixels_size);
 
+/** Opt-in experiments for the configured SE8340 path; baseline is the default.
+ * STREAM retains the oscillator/clock using 0xFC (analog still disabled after
+ * update), WINDOW additionally limits RAM writes to the requested rectangle.
+ * WINDOW is unqualified: missing regions/ghosting were observed on the test
+ * panel; its gallery entry is disabled by default.
+ * OTP, voltages and SPI rate are unchanged. Actual panel compatibility and
+ * optical quality must be verified. SSD1683 supports BASELINE only.
+ */
+typedef enum {
+    ZECTRIX_EPD_PARTIAL_BASELINE = 0,
+    ZECTRIX_EPD_PARTIAL_STREAM = 1,
+    ZECTRIX_EPD_PARTIAL_WINDOW = 2,
+} zectrix_epd_partial_profile_t;
+
+typedef struct {
+    int64_t total_us, setup_us, old_ram_us, merge_us, new_ram_us, waveform_us;
+    uint32_t ram_bytes;
+    zectrix_epd_rect_t window;
+    bool full;
+} zectrix_epd_refresh_stats_t;
+
+/** Changes session policy only; reset/full/off/error also end a stream session. */
+esp_err_t zectrix_epd_set_partial_profile(zectrix_epd_handle_t handle,
+                                         zectrix_epd_partial_profile_t profile);
+/** Last attempted 1bpp refresh timings; BUSY phase includes activation commands.
+ * Detailed stage timings/ram_bytes are available for full updates and SE8340
+ * partial updates. SSD1683 partial updates currently report total_us only.
+ */
+esp_err_t zectrix_epd_get_refresh_stats(zectrix_epd_handle_t handle,
+                                       zectrix_epd_refresh_stats_t* stats);
+
 /**
  * UC8176 refresh-cadence test override: 1..16 consecutive partial updates.
  * Pass 0 to restore the datasheet default of 10. Does not reset the counter.

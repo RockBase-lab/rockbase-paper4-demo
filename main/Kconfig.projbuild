@@ -25,4 +25,24 @@ menu "ZECTRIX EPD demo"
             bool "SE8340 / UC8176 (KEGM042001M05, 4-level capable)"
     endchoice
 
+    config ZECTRIX_EPD_REFRESH_BENCH_AUTORUN
+        bool "Run RockBase comparison once after boot"
+        depends on ZECTRIX_EPD_PANEL_UC8176
+        default n
+        help
+            Test-branch option. Plays baseline/stream (plus window when explicitly
+            enabled) once, logs timing, restores
+            baseline policy and returns to the home menu. Buttons can abort.
+            Uses the current OTP waveform without voltage or LUT modifications.
+
+    config ZECTRIX_EPD_WINDOW_EXPERIMENT
+        bool "Enable unqualified RockBase window experiment"
+        depends on ZECTRIX_EPD_PANEL_UC8176
+        default n
+        help
+            Research only. This NM-EPD-420-BW panel showed missing image areas
+            and visible ghosting with window RAM writes despite successful
+            BUSY/SPI completion. Keep disabled for ordinary demonstrations.
+            STREAM writes both full banks and is the selected animation mode.
+
 endmenu

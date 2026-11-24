@@ -1,0 +1,44 @@
+{
+  "baseline": {
+    "partial_frames": 16,
+    "skipped_frames": 0,
+    "full_ms": 1319.426,
+    "partial_mean_ms": 684.5775,
+    "partial_median_ms": 684.5005,
+    "partial_p95_ms": 685.31,
+    "setup_mean_ms": 104.5689375,
+    "ram_mean_ms": 25.9395,
+    "waveform_mean_ms": 553.8747500000001,
+    "partial_ram_bytes": 480000,
+    "flips": 185125,
+    "gain_percent": 0.0
+  },
+  "stream": {
+    "partial_frames": 16,
+    "skipped_frames": 0,
+    "full_ms": 1319.433,
+    "partial_mean_ms": 481.4555625,
+    "partial_median_ms": 474.50199999999995,
+    "partial_p95_ms": 585.349,
+    "setup_mean_ms": 6.7305,
+    "ram_mean_ms": 25.939125,
+    "waveform_mean_ms": 448.590625,
+    "partial_ram_bytes": 480000,
+    "flips": 185125,
+    "gain_percent": 29.671138402883535
+  },
+  "window": {
+    "partial_frames": 16,
+    "skipped_frames": 0,
+    "full_ms": 1319.435,
+    "partial_mean_ms": 476.31675,
+    "partial_median_ms": 473.4365,
+    "partial_p95_ms": 575.2,
+    "setup_mean_ms": 6.7221875,
+    "ram_mean_ms": 20.4371875,
+    "waveform_mean_ms": 448.98725,
+    "partial_ram_bytes": 332544,
+    "flips": 185125,
+    "gain_percent": 30.421793003713972
+  }
+}
