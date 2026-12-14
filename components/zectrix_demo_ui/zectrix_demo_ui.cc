@@ -317,7 +317,7 @@ esp_err_t ZectrixDemoUi::ShowAbout() {
     canvas_.TextCentered(158, "ZECTRIX LAB", 1);
     canvas_.TextCentered(178, "ROCKBASE-IOT CONTRIBUTIONS", 1);
     canvas_.TextCentered(210, "MIT LICENSE", 1);
-    canvas_.TextCentered(238, "github.com/RockBase-lab/NM-EPD-420", 1);
+    canvas_.TextCentered(238, ZECTRIX_ABOUT_URL, 1);
     return RefreshFull();
 }
 

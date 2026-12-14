@@ -18,6 +18,10 @@
 // 400 px wide panel, so they must stay below 392 px. tools/check_ui_hints.py
 // measures them against the generated font widths.
 
+// Drawn centred on the About page, so it may use the full 400 px panel
+// width. Points at the repository this demo is published from.
+#define ZECTRIX_ABOUT_URL "github.com/RockBase-lab/rockbase-paper4-demo"
+
 #if defined(CONFIG_ZECTRIX_BOARD_ROCKBASE_PAPER4)
 
 #define ZECTRIX_KEY_OK_NAME "AI"

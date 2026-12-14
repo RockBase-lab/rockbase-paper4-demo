@@ -122,7 +122,17 @@ RockBase 动画的素材、播放节奏、全刷维护和实机验收步骤见
 本 Demo 原始版权为 Copyright (c) 2026 Zectrix Lab；RockBase-IoT 对其修改与贡献拥有
 Copyright (c) 2026。NM-EPD-420-BW 适配版本采用 [MIT License](LICENSE) 发布。第三方依赖和字库授权见
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。RockBase-iot 名称仅用于标识兼容
-硬件，不表示任一方认可另一方。EPD 集成接口见
+硬件，不表示任一方认可另一方。
+
+本工程 fork 自 ZECTRIX NOTE4 墨水屏参考 Demo
+[itopinion/zectrix-note4-epd-demo](https://github.com/itopinion/zectrix-note4-epd-demo)
+的 `ca285c9` 提交，该仓库由 Zectrix Lab 以 MIT License 发布。本工程不是 Zectrix 官方产品，
+也未获 Zectrix Lab 认可；上游来源与商标说明见
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+本仓库发布在 `RockBase-lab` GitHub 账号下，该账号由 RockBase-IoT 运营。
+`RockBase-lab` 是发布账号，不是独立的许可方：RockBase-IoT 对其修改与贡献的
+版权仍归 RockBase-IoT。EPD 集成接口见
 [docs/EPD_API.md](docs/EPD_API.md)，硬件引脚见
 [docs/HARDWARE.md](docs/HARDWARE.md)，测试判定见
 [docs/TEST_CRITERIA.md](docs/TEST_CRITERIA.md)。四灰阶实现见
@@ -131,5 +141,5 @@ Copyright (c) 2026。NM-EPD-420-BW 适配版本采用 [MIT License](LICENSE) 发
 
 ## 官方链接
 
-- [RockBase-iot NM-EPD-420](https://github.com/RockBase-iot/NM-EPD-420)
+- [RockBase-iot NM-EPD-420](https://github.com/RockBase-lab/NM-EPD-420)
 - [RockBase IoT Web Flash](https://flash.rockbaseiot.com/)

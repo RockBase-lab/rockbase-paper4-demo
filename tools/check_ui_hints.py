@@ -1,7 +1,8 @@
 """Measure the UI hint strings against the generated TRMNL16 font widths.
 
 The demo draws footers at x = 8 on a 400 px panel, so a hint wider than
-392 px would run off the right edge. Both board variants live in
+392 px would run off the right edge. About-page strings are drawn centred
+instead, so they may use the full 400 px. Both board variants live in
 components/zectrix_board/include/zectrix_ui_hints.h, so every string in that
 file is checked, whichever branch it belongs to.
 
@@ -17,6 +18,7 @@ HINTS = ROOT / "components/zectrix_board/include/zectrix_ui_hints.h"
 
 MAX_WIDTH = 400 - 8
 TEXT_X = 8
+CENTERED_MAX_WIDTH = 400
 
 
 def load_widths():
@@ -43,24 +45,29 @@ def text_width(widths, text):
 def main():
     widths = load_widths()
     hints = HINTS.read_text(encoding="utf-8")
-    entries = re.findall(r'#define\s+(ZECTRIX_(?:HINT|KEY)\w*)\s+"([^"]*)"', hints)
+    entries = re.findall(
+        r'#define\s+(ZECTRIX_(?:HINT|KEY|ABOUT)\w*)\s+"([^"]*)"', hints)
     if not entries:
         raise SystemExit("no hint strings found in " + str(HINTS))
 
     failed = []
     for name, value in entries:
         width = text_width(widths, value)
-        status = "ok " if TEXT_X + width <= MAX_WIDTH else "OVER"
+        centered = name.startswith("ZECTRIX_ABOUT")
+        limit = CENTERED_MAX_WIDTH if centered else MAX_WIDTH
+        used = width if centered else TEXT_X + width
+        status = "ok " if used <= limit else "OVER"
         if status == "OVER":
-            failed.append((name, value, width))
+            failed.append((name, value, width, limit))
         print("%-4s %-26s %3d px  %s" % (status, name, width, value))
 
     if failed:
-        print("\n%d hint(s) exceed %d px:" % (len(failed), MAX_WIDTH))
-        for name, value, width in failed:
-            print("  %s = %d px  %r" % (name, width, value))
+        print("\n%d string(s) exceed their width budget:" % len(failed))
+        for name, value, width, limit in failed:
+            print("  %s = %d px > %d px  %r" % (name, width, limit, value))
         return 1
-    print("\nall %d hint strings fit (%d px available)" % (len(entries), MAX_WIDTH))
+    print("\nall %d strings fit (%d px footers, %d px centred)"
+          % (len(entries), MAX_WIDTH, CENTERED_MAX_WIDTH))
     return 0
 
 
