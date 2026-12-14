@@ -1,9 +1,9 @@
-# 2bpp canvas and the 4-level test scenes exist only for the 4-level capable
-# panel. With the default SSD1683 configuration this component compiles no
+# 2bpp canvas and the 4-level test scenes exist only when the 4-level path is
+# enabled (CONFIG_ZECTRIX_EPD_GRAY4). With it off this component compiles no
 # translation units and exports no include directory, so a black/white build
 # cannot accidentally pull the 4-level code in.
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/zectrix_panel_switch.cmake")
-if(NOT zectrix_panel_uc8176)
+if(NOT zectrix_gray4)
     idf_component_register()
     return()
 endif()

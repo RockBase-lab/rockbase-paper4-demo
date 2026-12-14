@@ -28,8 +28,9 @@ Please include the following information when reporting a problem:
    performed and attach only non-sensitive evidence.
 4. Update the relevant document under `docs/` when behavior or a public API
    changes.
-5. Do not commit Wi-Fi credentials, device secrets, raw flash backups, captured
-   audio or generated `sdkconfig` and build directories.
+5. Do not commit Wi-Fi credentials, device secrets, device MAC addresses or
+   serial numbers, raw flash backups, captured audio or generated `sdkconfig`
+   and build directories. Redact them from serial logs before committing.
 6. Preserve existing copyright, license and third-party notices. Only add code,
    fonts, artwork or other assets that may be redistributed under a documented
    compatible license, and record their source and license in
@@ -41,8 +42,9 @@ Please include the following information when reporting a problem:
 
 请保持每个 Pull Request 只解决一个明确问题；使用 ESP-IDF 5.5.4 从干净
 环境构建；涉及屏幕或硬件时说明真机验证情况；行为或公开 API 变化时同步更新
-`docs/`；严禁提交 Wi-Fi 凭据、设备密钥、原始 Flash 备份、录音、生成的
-`sdkconfig` 或构建目录；必须保留现有版权、许可证和第三方声明。新增代码、字体、
+`docs/`；严禁提交 Wi-Fi 凭据、设备密钥、设备 MAC 地址与序列号、原始 Flash 备份、
+录音、生成的 `sdkconfig` 或构建目录，串口日志入库前必须先脱敏；必须保留现有版权、
+许可证和第三方声明。新增代码、字体、
 图像或其他素材前，确认其可按已记录的兼容许可证再分发；必要时在
 `THIRD_PARTY_NOTICES.md` 中记录来源与许可证。RockBase-iot 产品名称仅用于标识
 兼容硬件，不得暗示 RockBase-iot 认可本工程或拥有本工程版权。提交贡献即确认拥有

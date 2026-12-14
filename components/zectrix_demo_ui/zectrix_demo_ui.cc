@@ -7,6 +7,8 @@
 #include "esp_app_desc.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "zectrix_board_config.h"
+#include "zectrix_ui_hints.h"
 
 namespace {
 
@@ -135,7 +137,7 @@ esp_err_t ZectrixDemoUi::ShowMenu(const char* title,
 esp_err_t ZectrixDemoUi::ShowSceneInfo(const char* title, const char* mode,
                                        const char* format, size_t bytes,
                                        int64_t elapsed_ms, esp_err_t result) {
-    DrawFrame("DISPLAY GALLERY", "OK Return   Hold OK Back");
+    DrawFrame("DISPLAY GALLERY", ZECTRIX_HINT_SCENE_INFO);
     canvas_.Text(20, 54, title, 2);
     canvas_.Line(20, 92, 379, 92);
     canvas_.Text(28, 112, "REFRESH MODE:");
@@ -199,11 +201,11 @@ esp_err_t ZectrixDemoUi::ShowTestMenu(
                      static_cast<size_t>(ZectrixTestId::kCount)>& states,
     bool full_refresh) {
     const ZectrixTestId current = kTestOrder[std::min(selected, kTestOrder.size() - 1)];
-    DrawFrame("HARDWARE TESTS", "UP/DOWN Move  OK Run  Hold OK Back");
+    DrawFrame("HARDWARE TESTS", ZECTRIX_HINT_RUN);
     DrawTestStrip(current, states);
     canvas_.Text(20, 92, ZectrixSelfTest::Name(current), 2);
     canvas_.Line(20, 126, 379, 126);
-    canvas_.Text(20, 142, "PRESS OK TO RUN THIS TEST");
+    canvas_.Text(20, 142, ZECTRIX_HINT_PRESS_RUN);
     canvas_.Text(20, 176, "RESULT:");
     canvas_.Text(116, 176, StateText(states[static_cast<size_t>(current)]));
     canvas_.Text(20, 212, "RUN ALL TESTS IS AVAILABLE");
@@ -225,7 +227,7 @@ esp_err_t ZectrixDemoUi::ShowTestUpdate(
     }
     last_update_us_ = now;
 
-    DrawFrame("HARDWARE TESTS", "Follow Prompt  Hold OK Cancel  Hold DOWN Off");
+    DrawFrame("HARDWARE TESTS", ZECTRIX_HINT_TEST_RUN);
     DrawTestStrip(update.id, states);
     canvas_.FillRect(0, kHeaderHeight + kTestStripHeight, 400,
                      269 - kHeaderHeight - kTestStripHeight, false);
@@ -247,7 +249,7 @@ esp_err_t ZectrixDemoUi::ShowTestUpdate(
 esp_err_t ZectrixDemoUi::ShowTestSummary(
     const std::array<ZectrixTestState,
                      static_cast<size_t>(ZectrixTestId::kCount)>& states) {
-    DrawFrame("TEST SUMMARY", "Any Key Return   Hold DOWN Power Off");
+    DrawFrame("TEST SUMMARY", ZECTRIX_HINT_ANY_KEY);
     int passed = 0;
     int failed = 0;
     for (ZectrixTestState state : states) {
@@ -276,7 +278,7 @@ esp_err_t ZectrixDemoUi::ShowTestSummary(
 esp_err_t ZectrixDemoUi::ShowDeviceInfo(
     const ZectrixPowerSnapshot& power, const char* mac, uint32_t flash_mb,
     uint32_t psram_mb) {
-    DrawFrame("DEVICE INFO", "Hold OK Back   Hold DOWN Power Off");
+    DrawFrame("DEVICE INFO", ZECTRIX_HINT_HOLD_BACK);
     char line[80];
     const char* labels[] = {"MCU", "DISPLAY", "FLASH / PSRAM", "WI-FI MAC",
                             "BOARD", "BATTERY", "USB / CHARGE"};
@@ -291,7 +293,7 @@ esp_err_t ZectrixDemoUi::ShowDeviceInfo(
                   static_cast<unsigned long>(psram_mb));
     canvas_.Text(176, ys[2], line);
     canvas_.Text(176, ys[3], mac);
-    canvas_.Text(176, ys[4], "NM-EPD-420-BW");
+    canvas_.Text(176, ys[4], ZECTRIX_BOARD_NAME);
     std::snprintf(line, sizeof(line), "%u%%  %u mV",
                   power.battery_percent, power.battery_mv);
     canvas_.Text(176, ys[5], power.battery_valid ? line : "NOT AVAILABLE");
@@ -303,8 +305,8 @@ esp_err_t ZectrixDemoUi::ShowDeviceInfo(
 }
 
 esp_err_t ZectrixDemoUi::ShowAbout() {
-    DrawFrame("ABOUT", "Hold OK Back   Hold DOWN Power Off");
-    canvas_.TextCentered(54, "NM-EPD-420-BW SHOWCASE", 1);
+    DrawFrame("ABOUT", ZECTRIX_HINT_HOLD_BACK);
+    canvas_.TextCentered(54, ZECTRIX_ABOUT_TITLE, 1);
     canvas_.TextCentered(80, "OPEN-SOURCE DEMONSTRATION", 1);
     char version[48];
     std::snprintf(version, sizeof(version), "VERSION %s",
@@ -315,7 +317,7 @@ esp_err_t ZectrixDemoUi::ShowAbout() {
     canvas_.TextCentered(158, "ZECTRIX LAB", 1);
     canvas_.TextCentered(178, "ROCKBASE-IOT CONTRIBUTIONS", 1);
     canvas_.TextCentered(210, "MIT LICENSE", 1);
-    canvas_.TextCentered(238, "github.com/RockBase-lab/NM-EPD-420", 1);
+    canvas_.TextCentered(238, ZECTRIX_ABOUT_URL, 1);
     return RefreshFull();
 }
 

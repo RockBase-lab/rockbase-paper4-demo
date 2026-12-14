@@ -1,0 +1,2 @@
+#pragma once
+#define CONFIG_ZECTRIX_EPD_PANEL_UC8176 1

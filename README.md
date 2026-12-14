@@ -143,6 +143,17 @@ The footprint animation generator is documented in
 Copyright (c) 2026 Zectrix Lab. Copyright (c) 2026 RockBase-IoT for its
 modifications and contributions. This NM-EPD-420-BW adaptation is distributed
 under the [MIT License](LICENSE).
+
+This project is a fork of the ZECTRIX NOTE4 e-paper reference demo,
+[itopinion/zectrix-note4-epd-demo](https://github.com/itopinion/zectrix-note4-epd-demo)
+at commit `ca285c9`, which Zectrix Lab publishes under the MIT License. It is
+not an official Zectrix product and is not endorsed by Zectrix Lab. See
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the upstream origin.
+
+This repository is published under the `RockBase-lab` GitHub account, which
+is operated by RockBase-IoT. `RockBase-lab` is the publishing account, not a
+separate licensor: copyright in RockBase-IoT's modifications and
+contributions stays with RockBase-IoT.
 Third-party notices are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). RockBase-iot names are used
 only to identify compatible hardware and do not imply endorsement.
@@ -150,5 +161,5 @@ Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Official links
 
-- [RockBase-iot NM-EPD-420](https://github.com/RockBase-iot/NM-EPD-420)
+- [RockBase-iot NM-EPD-420](https://github.com/RockBase-lab/NM-EPD-420)
 - [RockBase IoT Web Flash](https://flash.rockbaseiot.com/)

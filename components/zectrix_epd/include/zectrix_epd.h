@@ -25,11 +25,10 @@ extern "C" {
 /**
  * Panel build switch.
  *
- * The entire 4-level path is compiled in only when the project is
- * configured for the KEGM042001M05 module
- * (CONFIG_ZECTRIX_EPD_PANEL_UC8176). The default build targets the SSD1683
- * black/white panel and links no 4-level waveform table, no 2bpp frame
- * expansion and no UC8176 initialisation code.
+ * CONFIG_ZECTRIX_EPD_PANEL_UC8176 compiles the SE8340 / UC8176 sequences:
+ * its initialisation, the streaming partial profile and the partial-refresh
+ * cadence limit. The default build targets the SSD1683 GYE042A87 and
+ * compiles none of them.
  */
 #if defined(CONFIG_ZECTRIX_EPD_PANEL_UC8176)
 #define ZECTRIX_EPD_UC8176_ENABLED 1
@@ -37,8 +36,19 @@ extern "C" {
 #define ZECTRIX_EPD_UC8176_ENABLED 0
 #endif
 
-/** 4-level output exists only in the UC8176 / SE8340 panel build. */
-#define ZECTRIX_EPD_GRAY4_ENABLED ZECTRIX_EPD_UC8176_ENABLED
+/**
+ * 4-level (2bpp) output.
+ *
+ * Independent of the controller: both the UC8176 / SE8340 module and the
+ * SSD1683 GYE042A87 take a custom 0x32 LUT with the two image RAM banks
+ * carrying the two bits of each pixel. CONFIG_ZECTRIX_EPD_GRAY4 decides
+ * whether that path is compiled at all.
+ */
+#if defined(CONFIG_ZECTRIX_EPD_GRAY4)
+#define ZECTRIX_EPD_GRAY4_ENABLED 1
+#else
+#define ZECTRIX_EPD_GRAY4_ENABLED 0
+#endif
 
 /** Opaque driver instance. All public operations are synchronous. */
 typedef struct zectrix_epd_t* zectrix_epd_handle_t;
@@ -146,6 +156,37 @@ esp_err_t zectrix_epd_refresh_partial_1bpp(zectrix_epd_handle_t handle,
                                            const uint8_t* pixels,
                                            size_t pixels_size);
 
+/** Opt-in experiments for the configured SE8340 path; baseline is the default.
+ * STREAM retains the oscillator/clock using 0xFC (analog still disabled after
+ * update), WINDOW additionally limits RAM writes to the requested rectangle.
+ * WINDOW is unqualified: missing regions/ghosting were observed on the test
+ * panel; its gallery entry is disabled by default.
+ * OTP, voltages and SPI rate are unchanged. Actual panel compatibility and
+ * optical quality must be verified. SSD1683 supports BASELINE only.
+ */
+typedef enum {
+    ZECTRIX_EPD_PARTIAL_BASELINE = 0,
+    ZECTRIX_EPD_PARTIAL_STREAM = 1,
+    ZECTRIX_EPD_PARTIAL_WINDOW = 2,
+} zectrix_epd_partial_profile_t;
+
+typedef struct {
+    int64_t total_us, setup_us, old_ram_us, merge_us, new_ram_us, waveform_us;
+    uint32_t ram_bytes;
+    zectrix_epd_rect_t window;
+    bool full;
+} zectrix_epd_refresh_stats_t;
+
+/** Changes session policy only; reset/full/off/error also end a stream session. */
+esp_err_t zectrix_epd_set_partial_profile(zectrix_epd_handle_t handle,
+                                         zectrix_epd_partial_profile_t profile);
+/** Last attempted 1bpp refresh timings; BUSY phase includes activation commands.
+ * Detailed stage timings/ram_bytes are available for full updates and SE8340
+ * partial updates. SSD1683 partial updates currently report total_us only.
+ */
+esp_err_t zectrix_epd_get_refresh_stats(zectrix_epd_handle_t handle,
+                                       zectrix_epd_refresh_stats_t* stats);
+
 /**
  * UC8176 refresh-cadence test override: 1..16 consecutive partial updates.
  * Pass 0 to restore the datasheet default of 10. Does not reset the counter.
@@ -162,11 +203,12 @@ esp_err_t zectrix_epd_set_partial_refresh_limit(zectrix_epd_handle_t handle,
  *   0b00 black, 0b01 dark gray, 0b10 light gray, 0b11 white.
  * The buffer must contain exactly ZECTRIX_EPD_4GRAY_FRAME_BYTES bytes.
  *
- * Only the UC8176 class controller supports this. The panel's OTP waveform is
- * black/white only, so the driver uploads a 4-level LUT (0x32 block) and runs
- * the 0x22=0xCF master activation. The default LUT is the published 400x300
- * UC8176 4-level waveform; use zectrix_epd_set_gray4_lut() to install the
- * waveform supplied by the panel vendor instead.
+ * The panel's OTP waveform is black/white only, so the driver uploads a
+ * 4-level LUT (0x32 block) and runs the 0x22=0xCF master activation. The
+ * default LUT is the published 400x300 4-level waveform for this panel class;
+ * use zectrix_epd_set_gray4_lut() to install the waveform supplied by the
+ * panel vendor instead. The SSD1683 sequence adds the 0x01 MUX and the 0x18
+ * temperature-sensor setup that the UC8176 path does not need.
  *
  * A 4-level refresh invalidates the 1bpp partial-refresh baseline, so a full
  * 1bpp refresh is required before the next partial update.

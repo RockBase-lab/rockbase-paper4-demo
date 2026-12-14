@@ -6,6 +6,7 @@
 
 #include "audio_codec.h"
 #include "driver/gpio.h"
+#include "driver/rtc_io.h"
 #include "es8311_audio_codec.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_log.h"
@@ -19,33 +20,37 @@ constexpr char kTag[] = "zectrix_board";
 constexpr TickType_t kButtonPoll = pdMS_TO_TICKS(20);
 constexpr TickType_t kButtonDebounce = pdMS_TO_TICKS(40);
 constexpr TickType_t kOkLongPress = pdMS_TO_TICKS(1500);
+constexpr TickType_t kUpLongPress = pdMS_TO_TICKS(1500);
 constexpr TickType_t kDownLongPress = pdMS_TO_TICKS(3000);
 constexpr adc_channel_t kBatteryAdcChannel = ADC_CHANNEL_2;
 
 struct ButtonDefinition {
     gpio_num_t gpio;
     ZectrixButton button;
+    const char* name;
+    // UP/DOWN report on the debounced press edge so scrolling feels instant.
+    // A key that also has a long-press action reports on release instead, so a
+    // hold can never produce both a click and a long press.
+    bool click_on_press;
+    // portMAX_DELAY = this key has no long-press action.
+    TickType_t long_press;
 };
 
-constexpr std::array<ButtonDefinition, 2> kButtons = {{
-    {ZECTRIX_BUTTON_DOWN, ZectrixButton::kDown},
-    {ZECTRIX_BUTTON_OK, ZectrixButton::kOk},
+#if defined(CONFIG_ZECTRIX_BOARD_ROCKBASE_PAPER4)
+// UP / DOWN / AI. Hold UP 1.5 s returns to the previous menu, hold DOWN 3 s
+// powers off, and the AI key confirms on a click and on a long press - the
+// board layer only reports the raw event, IsConfirm() decides its meaning.
+constexpr std::array<ButtonDefinition, 3> kButtons = {{
+    {ZECTRIX_BUTTON_UP, ZectrixButton::kUp, "UP", false, kUpLongPress},
+    {ZECTRIX_BUTTON_DOWN, ZectrixButton::kDown, "DOWN", true, kDownLongPress},
+    {ZECTRIX_BUTTON_OK, ZectrixButton::kOk, "AI / BOOT", false, kOkLongPress},
 }};
-
-TickType_t LongPressTicks(ZectrixButton button) {
-    if (button == ZectrixButton::kDown) {
-        return kDownLongPress;
-    }
-    if (button == ZectrixButton::kOk) {
-        return kOkLongPress;
-    }
-    return portMAX_DELAY;
-}
-
-bool ClickOnPress(ZectrixButton button) {
-    return button == ZectrixButton::kUp ||
-           button == ZectrixButton::kDown;
-}
+#else
+constexpr std::array<ButtonDefinition, 2> kButtons = {{
+    {ZECTRIX_BUTTON_OK, ZectrixButton::kOk, "BOOT / OK", false, kOkLongPress},
+    {ZECTRIX_BUTTON_DOWN, ZectrixButton::kDown, "USER", true, kDownLongPress},
+}};
+#endif
 
 }  // namespace
 
@@ -82,6 +87,17 @@ ZectrixBoard::~ZectrixBoard() {
 }
 
 esp_err_t ZectrixBoard::InitPowerAndGpio() {
+    // A wake from deep sleep keeps every pad latched from the previous
+    // session. Release them before the pins are reconfigured, otherwise the
+    // rails stay parked off and the keys stay pulled.
+    gpio_deep_sleep_hold_dis();
+    gpio_hold_dis(ZECTRIX_AUDIO_POWER);
+    gpio_hold_dis(ZECTRIX_ADC_POWER);
+    gpio_hold_dis(ZECTRIX_EPD_PIN_CS);
+    if (ZECTRIX_BUTTON_UP != GPIO_NUM_NC) {
+        gpio_hold_dis(ZECTRIX_BUTTON_UP);
+    }
+
     gpio_config_t outputs = {};
     outputs.pin_bit_mask = (1ULL << ZECTRIX_AUDIO_POWER) |
                            (1ULL << ZECTRIX_ADC_POWER);
@@ -95,12 +111,20 @@ esp_err_t ZectrixBoard::InitPowerAndGpio() {
     }
 
     SetAudioPower(true);
+#if ZECTRIX_ADC_POWER_ALWAYS_ON
+    // Paper4: GPIO40 also supplies the I2C pull-ups (and AHT20 / SD / NFC), so
+    // it stays high for the whole session instead of being pulsed per reading.
+    gpio_set_level(ZECTRIX_ADC_POWER, 1);
+#else
     gpio_set_level(ZECTRIX_ADC_POWER, 0);
+#endif
 
     gpio_config_t inputs = {};
-    inputs.pin_bit_mask = 1ULL << ZECTRIX_BUTTON_OK;
-    if (ZECTRIX_BUTTON_DOWN != GPIO_NUM_NC) {
-        inputs.pin_bit_mask |= 1ULL << ZECTRIX_BUTTON_DOWN;
+    inputs.pin_bit_mask = 0;
+    for (const ButtonDefinition& definition : kButtons) {
+        if (definition.gpio != GPIO_NUM_NC) {
+            inputs.pin_bit_mask |= 1ULL << definition.gpio;
+        }
     }
     inputs.mode = GPIO_MODE_INPUT;
     inputs.pull_up_en = GPIO_PULLUP_ENABLE;
@@ -178,7 +202,7 @@ esp_err_t ZectrixBoard::Init() {
         return err;
     }
 
-    ESP_LOGI(kTag, "NM-EPD-420-BW board initialized");
+    ESP_LOGI(kTag, "%s board initialized", ZECTRIX_BOARD_NAME);
     return ESP_OK;
 }
 
@@ -215,7 +239,7 @@ void ZectrixBoard::ButtonTask() {
                     if (state.armed) {
                         state.pressed_at = now;
                         state.long_sent = false;
-                        if (ClickOnPress(definition.button)) {
+                        if (definition.click_on_press) {
                             const ZectrixButtonEvent event = {
                                 definition.button,
                                 ZectrixButtonAction::kClick};
@@ -224,8 +248,7 @@ void ZectrixBoard::ButtonTask() {
                     }
                 } else if (!state.armed) {
                     state.armed = true;
-                } else if (!state.long_sent &&
-                           !ClickOnPress(definition.button)) {
+                } else if (!state.long_sent && !definition.click_on_press) {
                     const ZectrixButtonEvent event = {
                         definition.button, ZectrixButtonAction::kClick};
                     xQueueSend(button_queue_, &event, 0);
@@ -234,7 +257,7 @@ void ZectrixBoard::ButtonTask() {
 
             if (state.armed && state.stable_level == 0 &&
                 !state.long_sent) {
-                const TickType_t threshold = LongPressTicks(definition.button);
+                const TickType_t threshold = definition.long_press;
                 if (threshold != portMAX_DELAY &&
                     now - state.pressed_at >= threshold) {
                     state.long_sent = true;
@@ -263,6 +286,50 @@ void ZectrixBoard::DrainButtons() {
     }
 }
 
+bool ZectrixBoard::IsBack(const ZectrixButtonEvent& event) {
+#if defined(CONFIG_ZECTRIX_BOARD_ROCKBASE_PAPER4)
+    return event.button == ZectrixButton::kUp &&
+           event.action == ZectrixButtonAction::kLongPress;
+#else
+    return event.button == ZectrixButton::kOk &&
+           event.action == ZectrixButtonAction::kLongPress;
+#endif
+}
+
+bool ZectrixBoard::IsConfirm(const ZectrixButtonEvent& event) {
+    if (event.button != ZectrixButton::kOk) {
+        return false;
+    }
+#if defined(CONFIG_ZECTRIX_BOARD_ROCKBASE_PAPER4)
+    // The AI key confirms on a click and on a long press.
+    return true;
+#else
+    return event.action == ZectrixButtonAction::kClick;
+#endif
+}
+
+bool ZectrixBoard::IsShutdown(const ZectrixButtonEvent& event) {
+    return event.button == ZectrixButton::kDown &&
+           event.action == ZectrixButtonAction::kLongPress;
+}
+
+bool ZectrixBoard::IsClick(const ZectrixButtonEvent& event) {
+    return event.action == ZectrixButtonAction::kClick;
+}
+
+size_t ZectrixBoard::ButtonCount() {
+    return kButtons.size();
+}
+
+ZectrixButton ZectrixBoard::ButtonAt(size_t index) {
+    return index < kButtons.size() ? kButtons[index].button
+                                   : ZectrixButton::kOk;
+}
+
+const char* ZectrixBoard::ButtonName(size_t index) {
+    return index < kButtons.size() ? kButtons[index].name : "";
+}
+
 AudioCodec* ZectrixBoard::PrepareAudio() {
     if (audio_ == nullptr) {
         // esp_codec_dev expects the 8 bit shifted address and right shifts it
@@ -288,8 +355,10 @@ bool ZectrixBoard::ReadBattery(uint16_t* voltage_mv, uint8_t* percent) {
         return false;
     }
 
+#if !ZECTRIX_ADC_POWER_ALWAYS_ON
     gpio_set_level(ZECTRIX_ADC_POWER, 1);
     vTaskDelay(pdMS_TO_TICKS(5));
+#endif
 
     bool ok = true;
     int voltage_sum = 0;
@@ -304,7 +373,9 @@ bool ZectrixBoard::ReadBattery(uint16_t* voltage_mv, uint8_t* percent) {
         voltage_sum += pin_mv * 2;
     }
 
+#if !ZECTRIX_ADC_POWER_ALWAYS_ON
     gpio_set_level(ZECTRIX_ADC_POWER, 0);
+#endif
 
     if (!ok) {
         return false;
@@ -339,4 +410,38 @@ void ZectrixBoard::SetAudioPower(bool on) {
 }
 
 void ZectrixBoard::CutBatteryPower() {
+}
+
+uint64_t ZectrixBoard::PrepareDeepSleep() {
+    // pinMode(INPUT_PULLUP) only programs the digital pads. The RTC IO mux has
+    // its own pull registers, and the reset default leaves a current path
+    // through the external 10k pull-up (~180 uA measured on this board), so
+    // the RTC pulls are matched to the external one before sleeping.
+    rtc_gpio_pullup_en(ZECTRIX_BUTTON_OK);
+    rtc_gpio_pulldown_dis(ZECTRIX_BUTTON_OK);
+    uint64_t mask = 1ULL << ZECTRIX_BUTTON_OK;
+#if ZECTRIX_RTC_INT_CAN_WAKE
+    rtc_gpio_pullup_en(ZECTRIX_RTC_INT_GPIO);
+    rtc_gpio_pulldown_dis(ZECTRIX_RTC_INT_GPIO);
+    mask |= 1ULL << ZECTRIX_RTC_INT_GPIO;
+#endif
+
+    // Rails off and latched: the CPU domain is unpowered during sleep, so an
+    // unlatched gate would float and let the load come back.
+    gpio_hold_dis(ZECTRIX_ADC_POWER);
+    gpio_set_level(ZECTRIX_ADC_POWER, 0);
+    gpio_hold_en(ZECTRIX_ADC_POWER);
+    // The always-powered panel idles with CS high.
+    gpio_hold_dis(ZECTRIX_EPD_PIN_CS);
+    gpio_set_level(ZECTRIX_EPD_PIN_CS, 1);
+    gpio_hold_en(ZECTRIX_EPD_PIN_CS);
+    // UP (GPIO45) reverts to its reset pull-down in deep sleep and would fight
+    // the board's 10k pull-up, so hold the input pull-up instead.
+    if (ZECTRIX_BUTTON_UP != GPIO_NUM_NC) {
+        gpio_set_direction(ZECTRIX_BUTTON_UP, GPIO_MODE_INPUT);
+        gpio_pullup_en(ZECTRIX_BUTTON_UP);
+        gpio_hold_en(ZECTRIX_BUTTON_UP);
+    }
+    gpio_deep_sleep_hold_en();
+    return mask;
 }
