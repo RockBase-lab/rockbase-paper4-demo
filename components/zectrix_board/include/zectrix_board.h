@@ -2,6 +2,7 @@
 #define ZECTRIX_BOARD_H_
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 
@@ -47,6 +48,23 @@ public:
     bool WaitButton(ZectrixButtonEvent* event, TickType_t timeout);
     void DrainButtons();
 
+    // Key semantics. The physical mapping differs per board (two keys on
+    // NM-EPD-420-BW, three on RockBase Paper4), so the UI asks these instead
+    // of comparing raw button/action pairs:
+    //   NM-EPD-420-BW  back = BOOT long press, confirm = BOOT click,
+    //                  shutdown = USER long press
+    //   Paper4         back = UP long press, confirm = AI click *and* AI long
+    //                  press, shutdown = DOWN long press
+    static bool IsBack(const ZectrixButtonEvent& event);
+    static bool IsConfirm(const ZectrixButtonEvent& event);
+    static bool IsShutdown(const ZectrixButtonEvent& event);
+    static bool IsClick(const ZectrixButtonEvent& event);
+
+    /** Keys this board actually has, in the order the self-test walks them. */
+    static size_t ButtonCount();
+    static ZectrixButton ButtonAt(size_t index);
+    static const char* ButtonName(size_t index);
+
     AudioCodec* PrepareAudio();
     i2c_master_bus_handle_t i2c_bus() const { return i2c_bus_; }
 
@@ -54,6 +72,19 @@ public:
     void SetPowerLed(bool on);
     void SetAudioPower(bool on);
     void CutBatteryPower();
+
+    /**
+     * Prepare a deep sleep and return the ext1 wake mask (ANY_LOW).
+     *
+     * Parks the rails, latches the pads that would otherwise float back on
+     * while the CPU domain is unpowered, matches the RTC IO pulls of the wake
+     * pads to their external pull-ups, and enables the deep-sleep hold. The
+     * caller enables the wake source and starts the sleep.
+     *
+     * Only GPIO0-21 belong to VDD3P3_RTC, so UP (45) and DOWN (48) can never
+     * be wake pads; the AI / BOOT key on GPIO0 always is.
+     */
+    uint64_t PrepareDeepSleep();
 
 private:
     struct ButtonState {

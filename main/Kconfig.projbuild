@@ -1,29 +1,67 @@
 menu "ZECTRIX EPD demo"
 
+    choice ZECTRIX_BOARD
+        prompt "Board"
+        default ZECTRIX_BOARD_NM_EPD_420_BW
+        help
+            Select the hardware the demo runs on. Both boards are ESP32-S3
+            with a 4.2-inch 400x300 panel on the same FPC, so only the pin
+            map and the key set differ.
+
+            NM-EPD-420-BW (default) has two keys: USER (GPIO45, next item /
+            hold 3 s = power off) and BOOT (GPIO0, confirm / hold 1.5 s =
+            back).
+
+            RockBase Paper4 v1.1 has three keys: UP (GPIO45), DOWN (GPIO48)
+            and AI / BOOT (GPIO0). AI confirms, a 1.5 s UP hold returns to
+            the previous menu and a 3 s DOWN hold still powers off. Its panel
+            reset line sits on GPIO43 (U0TXD), so the console MUST be
+            USB Serial/JTAG - the build fails otherwise.
+
+        config ZECTRIX_BOARD_NM_EPD_420_BW
+            bool "NM-EPD-420-BW (USER + BOOT keys)"
+
+        config ZECTRIX_BOARD_ROCKBASE_PAPER4
+            bool "RockBase Paper4 v1.1 (UP / DOWN / AI keys)"
+    endchoice
+
     choice ZECTRIX_EPD_PANEL
         prompt "4.2-inch panel controller"
         default ZECTRIX_EPD_PANEL_SSD1683
         help
-            Select the controller of the 400x300 panel fitted to the
-            NM-EPD-420 board.
+            Select the controller of the 400x300 panel fitted to the board.
 
-            SSD1683 keeps the original GYE042A87 black/white panel and is
-            the default. That build compiles the 1bpp path alone: no 4-level
-            waveform table, no 2bpp canvas, no UC8176 initialisation and no
-            4-GRAY LAB menu entry.
+            SSD1683 is the Good Display GYE042A87 that ships on both
+            NM-EPD-420-BW and RockBase Paper4 (gitee README_cn.md: "Paper4
+            显示屏 ... 型号 GYE042A87，SSD1683驱动"). Its fast full update
+            (0x1A=0x64 + 0x22=0xD7) takes 1.2-1.5 s; the plain 0x22=0xF7
+            waveform takes ~3.4 s. Default on both boards.
 
             SE8340 / UC8176 selects the Qingyue KEGM042001M05 (PV420022)
-            module and is the only configuration that enables the 4-level
-            path. It defines CONFIG_ZECTRIX_EPD_PANEL_UC8176, which
-            components/zectrix_epd and components/zectrix_gray4 test through
-            ZECTRIX_EPD_UC8176_ENABLED / ZECTRIX_EPD_GRAY4_ENABLED.
+            module and is kept for that glass only: its full update uses the
+            0x22=0xF7 mask, which is the slow waveform on a GYE042A87.
 
         config ZECTRIX_EPD_PANEL_SSD1683
-            bool "SSD1683 (GYE042A87, black/white only)"
+            bool "SSD1683 (GYE042A87, black/white, fast full update)"
 
         config ZECTRIX_EPD_PANEL_UC8176
-            bool "SE8340 / UC8176 (KEGM042001M05, 4-level capable)"
+            bool "SE8340 / UC8176 (KEGM042001M05)"
     endchoice
+
+    config ZECTRIX_EPD_GRAY4
+        bool "Enable the 4-level (2bpp) output path"
+        default y if ZECTRIX_BOARD_ROCKBASE_PAPER4
+        default n
+        help
+            Compiles the 4-level waveform table, the 2bpp canvas and the
+            4-GRAY LAB menu entry. Independent of the panel choice: both
+            controllers take a custom 0x32 LUT with the two image RAM banks
+            carrying the two bits of each pixel.
+
+            On SSD1683 the sequence is the UC8176 one plus the 0x01 MUX and
+            the 0x18 temperature-sensor setup, and the 0x22=0xCF activation
+            plus the LUT still need an on-glass check. Off by default on
+            NM-EPD-420-BW so that build stays black/white only.
 
     config ZECTRIX_EPD_REFRESH_BENCH_AUTORUN
         bool "Run RockBase comparison once after boot"

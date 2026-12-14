@@ -64,13 +64,11 @@ bool IsCancelOrShutdown(ZectrixBoard* board, TickType_t timeout,
     if (received != nullptr) {
         *received = event;
     }
-    if (event.button == ZectrixButton::kDown &&
-        event.action == ZectrixButtonAction::kLongPress) {
+    if (ZectrixBoard::IsShutdown(event)) {
         *result = ZectrixTestResult::kShutdown;
         return true;
     }
-    if (event.button == ZectrixButton::kOk &&
-        event.action == ZectrixButtonAction::kLongPress) {
+    if (ZectrixBoard::IsBack(event)) {
         *result = ZectrixTestResult::kCancelled;
         return true;
     }
@@ -292,34 +290,47 @@ ZectrixTestResult ZectrixSelfTest::RunButtons(const UpdateCallback& callback) {
     auto update = MakeUpdate(ZectrixTestId::kButtons,
                              ZectrixTestState::kRunning,
                              "Press the requested buttons in order");
-    constexpr std::array<ZectrixButton, 2> sequence = {
-        ZectrixButton::kOk, ZectrixButton::kDown};
-    constexpr std::array<const char*, 2> names = {"BOOT / OK", "USER"};
+    // The key set is board dependent: BOOT / USER on NM-EPD-420-BW and
+    // UP / DOWN / AI on RockBase Paper4. ZectrixBoard owns both the list and
+    // the names, so this test needs no board switch of its own.
+    const size_t count = ZectrixBoard::ButtonCount();
     size_t stage = 0;
     const int64_t deadline = esp_timer_get_time() + kInteractiveTimeoutUs;
-    while (stage < sequence.size() && esp_timer_get_time() < deadline) {
-        for (size_t i = 0; i < names.size(); ++i) {
-            SetText(update.details[i].data(), update.details[i].size(),
-                    "%s  %s", i < stage ? "PASS" : (i == stage ? ">>" : "--"),
-                    names[i]);
+    while (stage < count && esp_timer_get_time() < deadline) {
+        for (size_t i = 0; i < update.details.size(); ++i) {
+            if (i < count) {
+                SetText(update.details[i].data(), update.details[i].size(),
+                        "%s  %s",
+                        i < stage ? "PASS" : (i == stage ? ">>" : "--"),
+                        ZectrixBoard::ButtonName(i));
+            } else {
+                // Blank the slots this board does not use instead of leaving
+                // text from the previous test on screen.
+                SetText(update.details[i].data(), update.details[i].size(),
+                        "%s", "");
+            }
         }
         Publish(callback, update);
         ZectrixButtonEvent event;
         if (!board_->WaitButton(&event, pdMS_TO_TICKS(200))) {
             continue;
         }
-        if (event.button == ZectrixButton::kDown &&
-            event.action == ZectrixButtonAction::kLongPress) {
+        if (ZectrixBoard::IsShutdown(event)) {
             return ZectrixTestResult::kShutdown;
         }
-        if (event.button == ZectrixButton::kOk &&
-            event.action == ZectrixButtonAction::kLongPress) {
+        if (ZectrixBoard::IsBack(event)) {
             return ZectrixTestResult::kCancelled;
         }
-        if (event.action != ZectrixButtonAction::kClick) {
+        const bool confirm = ZectrixBoard::IsConfirm(event);
+        if (!confirm && !ZectrixBoard::IsClick(event)) {
             continue;
         }
-        if (event.button == sequence[stage]) {
+        // On Paper4 the confirm key also answers to a long press, so compare
+        // against the key the stage expects rather than the raw action.
+        const ZectrixButton expected = ZectrixBoard::ButtonAt(stage);
+        const bool matched = confirm ? expected == ZectrixButton::kOk
+                                     : event.button == expected;
+        if (matched) {
             ++stage;
         } else {
             stage = 0;
@@ -327,13 +338,12 @@ ZectrixTestResult ZectrixSelfTest::RunButtons(const UpdateCallback& callback) {
                     "Wrong order - sequence restarted");
         }
     }
-    update.state = stage == sequence.size() ? ZectrixTestState::kPass
-                                            : ZectrixTestState::kFail;
+    update.state = stage == count ? ZectrixTestState::kPass
+                                  : ZectrixTestState::kFail;
     SetText(update.hint, sizeof(update.hint), "%s",
-            stage == sequence.size() ? "Both buttons passed"
-                                     : "Button test timed out");
+            stage == count ? "All buttons passed" : "Button test timed out");
     Publish(callback, update);
-    return stage == sequence.size() ? ZectrixTestResult::kPass
-                                    : ZectrixTestResult::kFail;
+    return stage == count ? ZectrixTestResult::kPass
+                          : ZectrixTestResult::kFail;
 }
 

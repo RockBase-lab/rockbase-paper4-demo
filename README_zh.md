@@ -41,13 +41,26 @@ idf.py -p /dev/ttyACM0 flash monitor
 根据实际情况修改串口。退出监视器使用 `Ctrl+]`。第一次构建会下载音频编解码器
 组件。详细说明见 [docs/QUICK_START.md](docs/QUICK_START.md)。
 
+RockBase Paper4 测试设备使用独立的 sdkconfig 与构建目录：
+
+```bash
+idf.py -D SDKCONFIG=sdkconfig.paper4 \
+      -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.rockbase-paper4" \
+      set-target esp32s3
+idf.py build
+idf.py -p <串口> flash monitor
+```
+
+该板型的 EPD 复位线在 GPIO43（U0TXD），控制台必须走 USB Serial/JTAG；
+选择 UART 控制台时配置阶段会直接报错。
+
 ## 目录结构
 
 ```text
 components/zectrix_epd/       SSD1683 / UC8176 墨水屏公开驱动
 components/zectrix_board/     NM-EPD-420-BW 引脚与外设适配层
 components/zectrix_demo_ui/   画布、点阵字库与英文演示 UI
-components/zectrix_gray4/     四灰阶画布与测试场景（仅 UC8176 配置编译）
+components/zectrix_gray4/     四灰阶画布与测试场景（CONFIG_ZECTRIX_EPD_GRAY4 打开时编译）
 components/zectrix_self_test/ 硬件自检实现
 main/assets/                  内嵌显示素材
 tools/                        图片、动画与字库转换工具
@@ -55,6 +68,8 @@ docs/                         集成、交互和验收文档
 ```
 
 ## 按键
+
+NM-EPD-420-BW（默认板型）：
 
 | 操作 | 功能 |
 | --- | --- |
@@ -64,6 +79,19 @@ docs/                         集成、交互和验收文档
 | 长按 USER 3 秒 | 白色全刷清屏、关闭外设并进入深度睡眠 |
 
 USER 和 BOOT 均为低电平有效。GPIO3 为电池 ADC，GPIO43 为 ADC 使能。
+
+RockBase Paper4 测试设备（`CONFIG_ZECTRIX_BOARD_ROCKBASE_PAPER4`）：
+
+| 操作 | 功能 |
+| --- | --- |
+| 单击 UP (GPIO45) | 上一项 |
+| 单击 DOWN (GPIO48) | 下一项 |
+| 单击 / 长按 AI (GPIO0) | 确认 |
+| 长按 UP 1.5 秒 | 返回上一级菜单或取消 |
+| 长按 DOWN 3 秒 | 白色全刷清屏、关闭外设并进入深度睡眠 |
+
+Paper4 的引脚差异、构建命令与验收步骤见
+[docs/rockbase-paper4_zh.md](docs/rockbase-paper4_zh.md)。
 
 ## 展示内容
 
@@ -75,8 +103,8 @@ USER 和 BOOT 均为低电平有效。GPIO3 为电池 ADC，GPIO43 为 ADC 使�
 - 设备信息：Flash、PSRAM、MAC、板卡型号和电池电压。
 - 关于页面：RockBase-iot 与 MIT License 信息。
 - 四灰阶实验室：黑板/深灰/浅灰/白 2bpp 全刷，含对位、色阶、抖动、文字和残影五个测试场景。
-  **只在选择 SE8340 / UC8176 面板时编译**；默认 SSD1683 配置下该菜单项与整条四灰阶
-  代码都不进固件，见 [docs/4gray-se8340.md](docs/4gray-se8340.md) 第 10 节。
+  由 `CONFIG_ZECTRIX_EPD_GRAY4` 控制，与面板选择解耦（Paper4 板型默认打开，
+  NM-EPD-420-BW 默认关闭），见 [docs/4gray-se8340.md](docs/4gray-se8340.md) 第 10 节。
 
 菜单局刷累计到一定次数后自动做全刷，控制 UI 残影。
 RockBase 动画的素材、播放节奏、全刷维护和实机验收步骤见

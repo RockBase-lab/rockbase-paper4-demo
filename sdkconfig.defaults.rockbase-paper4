@@ -1,0 +1,29 @@
+# RockBase Paper4 v1.1 test device: UP (GPIO45) / DOWN (GPIO48) / AI (GPIO0).
+#
+# Build and flash with:
+#   idf.py -D SDKCONFIG=sdkconfig.paper4 \
+#          -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.rockbase-paper4" \
+#          set-target esp32s3
+#   idf.py build
+#   idf.py -p <port> flash monitor
+#
+# Keep sdkconfig.defaults first in SDKCONFIG_DEFAULTS: it carries the shared
+# flash / PSRAM / codec settings.
+
+# Three keys, and the board pin map (EPD RST on GPIO43, ADC/rail enable on
+# GPIO40, codec + PA enable on GPIO41).
+CONFIG_ZECTRIX_BOARD_ROCKBASE_PAPER4=y
+
+# GYE042A87 / SSD1683: the panel this board ships with (gitee README_cn.md).
+# Its fast full update (0x1A=0x64 + 0x22=0xD7) is 1.2-1.5 s; the UC8176
+# 0x22=0xF7 mask is the ~3.4 s waveform on this glass.
+CONFIG_ZECTRIX_EPD_PANEL_SSD1683=y
+
+# 4-level (2bpp) output: 0x32 LUT + two bit planes, ported to SSD1683.
+CONFIG_ZECTRIX_EPD_GRAY4=y
+
+# GPIO43 is U0TXD *and* the panel reset line on this board, so the console must
+# not go out over UART0. cmake/zectrix_board_switch.cmake fails the build if a
+# UART console is selected anyway.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y

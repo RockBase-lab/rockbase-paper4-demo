@@ -15,10 +15,12 @@
 // the two banks become the two bits of the pixel value, and the waveform comes
 // from a custom LUT uploaded through 0x32 instead of the OTP black/white LUT.
 //
-// Build split: everything UC8176 / SE8340 / 4-level lives behind
-// ZECTRIX_EPD_UC8176_ENABLED, which Kconfig sets only for the
-// CONFIG_ZECTRIX_EPD_PANEL_UC8176 panel choice. The default SSD1683 build
-// compiles the black/white path alone.
+// Build split: the UC8176 / SE8340 sequences (initialisation, streaming
+// partial profile, cadence limit) live behind ZECTRIX_EPD_UC8176_ENABLED,
+// which Kconfig sets only for the CONFIG_ZECTRIX_EPD_PANEL_UC8176 panel
+// choice. The 4-level path is gated separately by
+// ZECTRIX_EPD_GRAY4_ENABLED because both controllers accept the 0x32 LUT
+// with the two banks as the two bit planes.
 #include "zectrix_epd.h"
 #include "zectrix_epd_frame.h"
 
@@ -40,7 +42,7 @@ constexpr char kTag[] = "zectrix_epd";
 constexpr int kWidth = ZECTRIX_EPD_PANEL_WIDTH;
 constexpr int kHeight = ZECTRIX_EPD_PANEL_HEIGHT;
 constexpr int kBwStride = kWidth / 8;
-#if ZECTRIX_EPD_UC8176_ENABLED
+#if ZECTRIX_EPD_GRAY4_ENABLED
 constexpr int kGray4Stride = kWidth / 4;
 #endif
 constexpr size_t kMaxTransferSize = 1024;
@@ -50,7 +52,7 @@ constexpr size_t kMaxTransferSize = 1024;
 constexpr int kUc8176PartialLimit = 10;
 #endif
 
-#if ZECTRIX_EPD_UC8176_ENABLED
+#if ZECTRIX_EPD_GRAY4_ENABLED
 
 // 4-level waveform for 400x300 UC8176-class panels, as published by Waveshare
 // for the "4.2inch e-Paper V2" module (MIT licensed, see
@@ -105,7 +107,7 @@ constexpr std::array<uint8_t, ZECTRIX_EPD_4GRAY_LUT_BYTES> kDefaultGray4Lut = {
     0x32, 0x30,
 };
 
-#endif  // ZECTRIX_EPD_UC8176_ENABLED
+#endif  // ZECTRIX_EPD_GRAY4_ENABLED
 
 /** Panel state machine: which initialisation is currently loaded. */
 enum class PanelMode {
@@ -131,7 +133,7 @@ private:
     bool locked_ = false;
 };
 
-#if ZECTRIX_EPD_UC8176_ENABLED
+#if ZECTRIX_EPD_GRAY4_ENABLED
 
 /**
  * Collapse one 2bpp source byte (4 pixels, 2 bits each) into 4 bits of a
@@ -152,13 +154,13 @@ uint8_t BuildGray4PlaneByte(const uint8_t* source, int bit_index) {
                                 ExtractGray4Nibble(source[1], bit_index));
 }
 
-#endif  // ZECTRIX_EPD_UC8176_ENABLED
+#endif  // ZECTRIX_EPD_GRAY4_ENABLED
 
 }  // namespace
 
 struct zectrix_epd_t {
     explicit zectrix_epd_t(const zectrix_epd_config_t& value) : config(value) {
-#if ZECTRIX_EPD_UC8176_ENABLED
+#if ZECTRIX_EPD_GRAY4_ENABLED
         std::copy(kDefaultGray4Lut.begin(), kDefaultGray4Lut.end(),
                   gray4_lut.begin());
 #endif
@@ -181,6 +183,8 @@ struct zectrix_epd_t {
     zectrix_epd_refresh_stats_t stats = {};
 #if ZECTRIX_EPD_UC8176_ENABLED
     uint16_t partial_refresh_limit = kUc8176PartialLimit;
+#endif
+#if ZECTRIX_EPD_GRAY4_ENABLED
     std::array<uint8_t, ZECTRIX_EPD_4GRAY_LUT_BYTES> gray4_lut = {};
 #endif
 
@@ -321,6 +325,10 @@ struct zectrix_epd_t {
         return err;
     }
 
+#endif  // ZECTRIX_EPD_UC8176_ENABLED
+
+#if ZECTRIX_EPD_GRAY4_ENABLED
+
     esp_err_t WriteGray4Lut() {
         const uint8_t* lut = gray4_lut.data();
         esp_err_t err = SendCommand(0x32);
@@ -360,7 +368,39 @@ struct zectrix_epd_t {
         return err;
     }
 
-#endif  // ZECTRIX_EPD_UC8176_ENABLED
+    // SSD1683 4-level initialisation: the same booster and 0x32 LUT as the
+    // UC8176 path, plus the driver-output-control (MUX) and built-in
+    // temperature sensor the SSD1683 needs after SWRESET.
+    esp_err_t InitSsd1683Gray4() {
+        esp_err_t err = HardwareReset();
+        if (err == ESP_OK) err = SendCommand(0x12);  // SWRESET
+        if (err == ESP_OK) err = WaitBusy("swreset");
+        if (err == ESP_OK) err = SendCommand(0x01);  // driver output control, MUX=300
+        if (err == ESP_OK) err = SendData(0x2B);
+        if (err == ESP_OK) err = SendData(0x01);
+        if (err == ESP_OK) err = SendData(0x00);
+        if (err == ESP_OK) err = SendCommand(0x18);  // use built-in temperature sensor
+        if (err == ESP_OK) err = SendData(0x80);
+        if (err == ESP_OK) err = SendCommand(0x21);  // display update control
+        if (err == ESP_OK) err = SendData(0x00);
+        if (err == ESP_OK) err = SendData(0x00);
+        if (err == ESP_OK) err = SendCommand(0x3C);  // border driven by the LUT
+        if (err == ESP_OK) err = SendData(0x03);
+        if (err == ESP_OK) err = SendCommand(0x0C);  // booster soft start
+        if (err == ESP_OK) err = SendData(0x8B);
+        if (err == ESP_OK) err = SendData(0x9C);
+        if (err == ESP_OK) err = SendData(0xA4);
+        if (err == ESP_OK) err = SendData(0x0F);
+        if (err == ESP_OK) err = WriteGray4Lut();
+        if (err == ESP_OK) err = SetRamArea(0, 0, kWidth, kHeight);
+        return err;
+    }
+
+    esp_err_t InitGray4() {
+        return IsUc8176() ? InitUc8176Gray4() : InitSsd1683Gray4();
+    }
+
+#endif  // ZECTRIX_EPD_GRAY4_ENABLED
 
     esp_err_t InitBw() {
         stream_ready = false;
@@ -442,7 +482,7 @@ struct zectrix_epd_t {
         return err;
     }
 
-#if ZECTRIX_EPD_UC8176_ENABLED
+#if ZECTRIX_EPD_GRAY4_ENABLED
 
     esp_err_t UpdateGray4() {
         esp_err_t err = SendCommand(0x21);
@@ -475,6 +515,10 @@ struct zectrix_epd_t {
 
     // Write only the requested OLD region without allocating a full frame.
     // Keep CS asserted across chunks; Transmit owns the separate DMA buffer.
+#endif  // ZECTRIX_EPD_GRAY4_ENABLED
+
+#if ZECTRIX_EPD_UC8176_ENABLED
+
     esp_err_t WriteShadowWindow(const zectrix_epd_rect_t* rect) {
         esp_err_t err = SetRamArea(rect->x, rect->y, rect->width, rect->height);
         if (err == ESP_OK) err = SendCommand(0x26);
@@ -823,10 +867,10 @@ extern "C" bool zectrix_epd_is_powered(zectrix_epd_handle_t handle) {
 }
 
 extern "C" bool zectrix_epd_supports_gray4(zectrix_epd_handle_t handle) {
-#if ZECTRIX_EPD_UC8176_ENABLED
+#if ZECTRIX_EPD_GRAY4_ENABLED
     if (handle == nullptr) return false;
     MutexGuard guard(handle->mutex);
-    return guard.locked() && handle->IsUc8176();
+    return guard.locked();
 #else
     (void)handle;
     return false;  // No 4-level support in this build.
@@ -836,7 +880,7 @@ extern "C" bool zectrix_epd_supports_gray4(zectrix_epd_handle_t handle) {
 extern "C" esp_err_t zectrix_epd_set_gray4_lut(zectrix_epd_handle_t handle,
                                                const uint8_t* lut,
                                                size_t lut_size) {
-#if !ZECTRIX_EPD_UC8176_ENABLED
+#if !ZECTRIX_EPD_GRAY4_ENABLED
     (void)handle;
     (void)lut;
     (void)lut_size;
@@ -973,7 +1017,7 @@ extern "C" esp_err_t zectrix_epd_refresh_partial_1bpp(
 extern "C" esp_err_t zectrix_epd_refresh_full_4gray(zectrix_epd_handle_t handle,
                                                     const uint8_t* framebuffer,
                                                     size_t framebuffer_size) {
-#if !ZECTRIX_EPD_UC8176_ENABLED
+#if !ZECTRIX_EPD_GRAY4_ENABLED
     (void)handle;
     (void)framebuffer;
     (void)framebuffer_size;
@@ -985,10 +1029,6 @@ extern "C" esp_err_t zectrix_epd_refresh_full_4gray(zectrix_epd_handle_t handle,
     }
     MutexGuard guard(handle->mutex);
     if (!guard.locked()) return ESP_FAIL;
-    if (!handle->IsUc8176()) {
-        ESP_LOGE(kTag, "4-level output needs the UC8176 controller");
-        return ESP_ERR_NOT_SUPPORTED;
-    }
     if (!handle->powered || !handle->controller_ready) {
         return ESP_ERR_INVALID_STATE;
     }
@@ -999,7 +1039,7 @@ extern "C" esp_err_t zectrix_epd_refresh_full_4gray(zectrix_epd_handle_t handle,
 
     esp_err_t err = ESP_OK;
     if (handle->mode != PanelMode::kGray4) {
-        err = handle->InitUc8176Gray4();
+        err = handle->InitGray4();
         handle->mode = err == ESP_OK ? PanelMode::kGray4 : PanelMode::kNone;
         handle->controller_ready = err == ESP_OK;
     }
@@ -1035,5 +1075,5 @@ extern "C" esp_err_t zectrix_epd_refresh_full_4gray(zectrix_epd_handle_t handle,
              static_cast<long long>((esp_timer_get_time() - refresh_start_us) / 1000),
              esp_err_to_name(err));
     return err;
-#endif  // ZECTRIX_EPD_UC8176_ENABLED
+#endif  // ZECTRIX_EPD_GRAY4_ENABLED
 }

@@ -1,10 +1,12 @@
-# The 4-level lab is linked only into a 4-level panel build. With the default
-# SSD1683 configuration app_main.cc compiles out every reference to it and the
-# component is not required.
+# The 4-level lab is linked only when CONFIG_ZECTRIX_EPD_GRAY4 is set. With it
+# off app_main.cc compiles out every reference to the lab and the component is
+# not required.
 include("${CMAKE_CURRENT_LIST_DIR}/../cmake/zectrix_panel_switch.cmake")
+# Board switch plus the Paper4 console guard (EPD reset shares GPIO43/U0TXD).
+include("${CMAKE_CURRENT_LIST_DIR}/../cmake/zectrix_board_switch.cmake")
 
 set(zectrix_panel_reqs "")
-if(zectrix_panel_uc8176)
+if(zectrix_gray4)
     list(APPEND zectrix_panel_reqs zectrix_gray4)
 endif()
 

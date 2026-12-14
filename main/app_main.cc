@@ -15,6 +15,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "zectrix_board.h"
+#include "zectrix_board_config.h"
 #include "zectrix_demo_ui.h"
 #include "zectrix_epd.h"
 #include "zectrix_epd_frame.h"
@@ -22,6 +23,7 @@
 #include "zectrix_gray4_test.h"
 #endif
 #include "zectrix_self_test.h"
+#include "zectrix_ui_hints.h"
 
 extern "C" {
 extern const uint8_t kLighthouse1bppStart[]
@@ -90,18 +92,37 @@ public:
     }
 
     void Run() {
+        const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+        if (cause == ESP_SLEEP_WAKEUP_EXT1) {
+            ESP_LOGI(kTag, "woken from deep sleep by ext1, pads 0x%llx",
+                     static_cast<unsigned long long>(
+                         esp_sleep_get_ext1_wakeup_status()));
+        } else if (cause != ESP_SLEEP_WAKEUP_UNDEFINED) {
+            ESP_LOGI(kTag, "woken from deep sleep, cause %d",
+                     static_cast<int>(cause));
+        }
+
         esp_err_t err = board_.Init();
         if (err != ESP_OK) {
             ESP_LOGE(kTag, "board initialization failed: %s", esp_err_to_name(err));
         }
 
         zectrix_epd_config_t config = {};
-#if ZECTRIX_EPD_GRAY4_ENABLED
-        // KEGM042001M05 / SE8340 panel: UC8176-V2 command set, 4-level capable.
+#if ZECTRIX_EPD_UC8176_ENABLED
+        // KEGM042001M05 / SE8340 panel: UC8176-V2 command set.
         zectrix_epd_get_config(ZECTRIX_EPD_CONTROLLER_UC8176, &config);
 #else
+        // GYE042A87 / SSD1683, the panel both boards ship with.
         zectrix_epd_get_config(ZECTRIX_EPD_CONTROLLER_SSD1683, &config);
 #endif
+        // The panel FPC is identical on both boards, but the pin map belongs to
+        // the board component: Paper4 v1.1 moved RST from GPIO5 to GPIO43.
+        config.pin_sclk = ZECTRIX_EPD_PIN_SCLK;
+        config.pin_mosi = ZECTRIX_EPD_PIN_MOSI;
+        config.pin_cs = ZECTRIX_EPD_PIN_CS;
+        config.pin_dc = ZECTRIX_EPD_PIN_DC;
+        config.pin_reset = ZECTRIX_EPD_PIN_RST;
+        config.pin_busy = ZECTRIX_EPD_PIN_BUSY;
         err = zectrix_epd_new(&config, &epd_);
         if (err != ESP_OK) {
             ESP_LOGE(kTag, "EPD initialization failed: %s", esp_err_to_name(err));
@@ -147,16 +168,15 @@ private:
                                    std::min(remaining, pdMS_TO_TICKS(100)))) {
                 continue;
             }
-            if (event.button == ZectrixButton::kDown &&
-                event.action == ZectrixButtonAction::kLongPress) {
+            if (ZectrixBoard::IsShutdown(event)) {
                 return ControlResult::kShutdown;
             }
-            if (event.button == ZectrixButton::kOk &&
-                event.action == ZectrixButtonAction::kLongPress) {
+            if (ZectrixBoard::IsBack(event)) {
                 return ControlResult::kBack;
             }
             if (any_click_returns &&
-                event.action == ZectrixButtonAction::kClick) {
+                (ZectrixBoard::IsClick(event) ||
+                 ZectrixBoard::IsConfirm(event))) {
                 return ControlResult::kBack;
             }
         }
@@ -172,15 +192,16 @@ private:
             if (!board_.WaitButton(&event, idle_timeout)) {
                 return ControlResult::kContinue;
             }
-            if (event.button == ZectrixButton::kDown &&
-                event.action == ZectrixButtonAction::kLongPress) {
+            if (ZectrixBoard::IsShutdown(event)) {
                 return ControlResult::kShutdown;
             }
-            if (event.button == ZectrixButton::kOk &&
-                event.action == ZectrixButtonAction::kLongPress) {
+            if (ZectrixBoard::IsBack(event)) {
                 return ControlResult::kBack;
             }
-            if (event.action != ZectrixButtonAction::kClick) {
+            if (ZectrixBoard::IsConfirm(event)) {
+                return ControlResult::kSelected;
+            }
+            if (!ZectrixBoard::IsClick(event)) {
                 continue;
             }
             if (event.button == ZectrixButton::kUp) {
@@ -191,8 +212,6 @@ private:
                 *selected = (*selected + 1) % count;
                 ESP_ERROR_CHECK(ui_.ShowMenu(title, items, count, *selected,
                                              footer, false));
-            } else if (event.button == ZectrixButton::kOk) {
-                return ControlResult::kSelected;
             }
         }
     }
@@ -225,7 +244,7 @@ private:
             const ControlResult menu = RunMenu(
                 "ZECTRIX | HARDWARE SHOWCASE", kItems,
                 static_cast<size_t>(kHomeItemCount),
-                "UP/DOWN Move  OK Select  Hold DOWN Off", &selected,
+                ZECTRIX_HINT_HOME, &selected,
                 kHomeIdleTimeout);
             if (menu == ControlResult::kShutdown) {
                 return menu;
@@ -557,7 +576,7 @@ private:
         while (true) {
             const ControlResult menu = RunMenu(
                 "DISPLAY GALLERY", kItems, std::size(kItems),
-                "UP/DOWN Move  OK Run  Hold OK Back", &selected);
+                ZECTRIX_HINT_RUN, &selected);
             if (menu == ControlResult::kShutdown) return menu;
             if (menu == ControlResult::kBack) {
                 return ControlResult::kBack;
@@ -580,16 +599,11 @@ private:
             while (true) {
                 ZectrixButtonEvent event;
                 if (!board_.WaitButton(&event, portMAX_DELAY)) continue;
-                if (event.button == ZectrixButton::kDown &&
-                    event.action == ZectrixButtonAction::kLongPress) {
+                if (ZectrixBoard::IsShutdown(event)) {
                     return ControlResult::kShutdown;
                 }
-                if (event.button == ZectrixButton::kOk &&
-                    event.action == ZectrixButtonAction::kClick) {
-                    break;
-                }
-                if (event.button == ZectrixButton::kOk &&
-                    event.action == ZectrixButtonAction::kLongPress) {
+                if (ZectrixBoard::IsConfirm(event) ||
+                    ZectrixBoard::IsBack(event)) {
                     break;
                 }
             }
@@ -631,7 +645,7 @@ private:
         while (true) {
             const ControlResult menu = RunMenu(
                 "4-GRAY LAB (2BPP)", kItems, std::size(kItems),
-                "UP/DOWN Move  OK Run  Hold OK Back", &selected);
+                ZECTRIX_HINT_RUN, &selected);
             if (menu == ControlResult::kShutdown) return menu;
             if (menu == ControlResult::kBack) return menu;
             if (selected == kSceneCount) {
@@ -658,7 +672,7 @@ private:
         size_t selected = 0;
         const ControlResult menu = RunMenu(
             "HARDWARE TESTS", kItems, std::size(kItems),
-            "UP/DOWN Move  OK Select  Hold OK Back", &selected);
+            ZECTRIX_HINT_SELECT, &selected);
         if (menu == ControlResult::kShutdown) return menu;
         if (menu == ControlResult::kBack) return menu;
         return selected == 0 ? RunAllTests() : RunIndividualTests();
@@ -703,22 +717,21 @@ private:
         while (true) {
             ZectrixButtonEvent event;
             if (!board_.WaitButton(&event, portMAX_DELAY)) continue;
-            if (event.button == ZectrixButton::kDown &&
-                event.action == ZectrixButtonAction::kLongPress) {
+            if (ZectrixBoard::IsShutdown(event)) {
                 return ControlResult::kShutdown;
             }
-            if (event.button == ZectrixButton::kOk &&
-                event.action == ZectrixButtonAction::kLongPress) {
+            if (ZectrixBoard::IsBack(event)) {
                 return ControlResult::kBack;
             }
-            if (event.action != ZectrixButtonAction::kClick) continue;
+            const bool confirm = ZectrixBoard::IsConfirm(event);
+            if (!confirm && !ZectrixBoard::IsClick(event)) continue;
             if (event.button == ZectrixButton::kUp) {
                 selected = (selected + 3) % 4;
                 ESP_ERROR_CHECK(ui_.ShowTestMenu(selected, test_states_, false));
             } else if (event.button == ZectrixButton::kDown) {
                 selected = (selected + 1) % 4;
                 ESP_ERROR_CHECK(ui_.ShowTestMenu(selected, test_states_, false));
-            } else if (event.button == ZectrixButton::kOk) {
+            } else if (confirm) {
                 const ZectrixTestId id = static_cast<ZectrixTestId>(selected);
                 const ZectrixTestResult result = ExecuteTest(id);
                 if (result == ZectrixTestResult::kShutdown) {
@@ -761,12 +774,28 @@ private:
         if (clear != ESP_OK) {
             ESP_LOGW(kTag, "display clear failed: %s", esp_err_to_name(clear));
         }
+        // The glass keeps the cleared image without the controller's analog
+        // stage, so power the panel down before sleeping.
+        const esp_err_t off = zectrix_epd_power_off(epd_);
+        if (off != ESP_OK) {
+            ESP_LOGW(kTag, "panel power off failed: %s", esp_err_to_name(off));
+        }
         board_.SetPowerLed(false);
         board_.SetAudioPower(false);
         ESP_LOGI(kTag, "cutting battery latch");
         vTaskDelay(pdMS_TO_TICKS(100));
         board_.CutBatteryPower();
         vTaskDelay(pdMS_TO_TICKS(100));
+
+        // ext1 instead of ext0: ext0 keeps the RTC_PERIPH domain powered for
+        // the whole sleep, ext1 does not. The keys are active low.
+        const uint64_t wake_mask = board_.PrepareDeepSleep();
+#if ZECTRIX_RTC_INT_CAN_WAKE
+        ESP_LOGI(kTag, "deep sleep, ext1 wake pads: AI/BOOT + RTC INT");
+#else
+        ESP_LOGI(kTag, "deep sleep, ext1 wake pads: AI/BOOT");
+#endif
+        esp_sleep_enable_ext1_wakeup(wake_mask, ESP_EXT1_WAKEUP_ANY_LOW);
         esp_deep_sleep_start();
     }
 
